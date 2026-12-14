@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7fb">
-  <title>Water Level Monitor</title>
+  <title>Water Tank Monitor</title>
   <style>
     :root {
       color-scheme: light;
       --bg: #f5f7fb;
-      --card: #ffffff;
+      --card: #fff;
       --ink: #182230;
       --muted: #667085;
       --line: #e4e9f0;
@@ -24,54 +24,51 @@
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh; }
-    main { width: min(680px, calc(100% - 32px)); margin: 0 auto; padding: 44px 0 32px; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); }
+    main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 38px 0 30px; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
-    h1 { font-size: clamp(1.4rem, 4vw, 1.85rem); margin: 0; letter-spacing: -.03em; }
+    h1 { margin: 0; font-size: clamp(1.45rem, 4vw, 1.9rem); letter-spacing: -.035em; }
     .sub { color: var(--muted); margin: 7px 0 0; font-size: .94rem; }
-    .pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 12px; font-size: .82rem; font-weight: 700; white-space: nowrap; background: #eef1f5; color: var(--muted); }
+    .pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 12px; font-size: .82rem; font-weight: 750; white-space: nowrap; background: #eef1f5; color: var(--muted); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; }
     .pill.online { color: var(--green); background: var(--green-soft); }
     .pill.online .dot { background: var(--green); }
     .pill.offline { color: var(--red); background: var(--red-soft); }
     .pill.offline .dot { background: var(--red); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: 0 8px 28px rgba(16, 24, 40, .045); }
-    .level-card { display: grid; grid-template-columns: 1fr 150px; gap: 24px; align-items: center; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px; box-shadow: 0 8px 28px rgba(16,24,40,.045); }
+    .overview { display: grid; grid-template-columns: 1fr 150px; gap: 22px; align-items: center; }
     .eyebrow { color: var(--muted); text-transform: uppercase; letter-spacing: .09em; font-size: .72rem; font-weight: 750; }
-    .level-number { margin: 7px 0 3px; font-size: clamp(2.8rem, 10vw, 4.2rem); line-height: 1; letter-spacing: -.06em; font-weight: 780; }
-    .level-caption { color: var(--muted); margin: 0; font-size: .95rem; }
-    .tank { height: 178px; width: 116px; border: 3px solid #9db2c8; border-top: 5px solid #9db2c8; border-radius: 13px 13px 18px 18px; padding: 7px; display: flex; flex-direction: column; gap: 6px; margin: 0 auto; background: #fbfdff; }
-    .tank-segment { flex: 1; border-radius: 5px; background: #edf1f5; border: 1px solid #e2e8f0; transition: background .2s ease, border-color .2s ease; }
-    .tank-segment.active { background: #55a9ed; border-color: #278bd9; }
-    .section-title { margin: 24px 0 12px; font-size: 1rem; }
-    .probes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    .probe { border: 1px solid var(--line); background: var(--card); border-radius: 13px; padding: 14px 10px; text-align: center; }
-    .probe-mark { width: 12px; height: 12px; display: block; border-radius: 50%; background: #b8c1cc; margin: 0 auto 10px; }
-    .probe.wet { border-color: #b7ddf8; background: #f4faff; }
-    .probe.wet .probe-mark { background: var(--blue); box-shadow: 0 0 0 4px var(--blue-soft); }
-    .probe-name { display: block; font-weight: 750; font-size: .87rem; }
-    .probe-state { display: block; color: var(--muted); font-size: .78rem; margin-top: 4px; }
-    .probe.wet .probe-state { color: var(--blue); font-weight: 700; }
-    .meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: .82rem; margin-top: 18px; flex-wrap: wrap; }
+    .level-number { margin: 8px 0 4px; font-size: clamp(2.8rem, 10vw, 4.2rem); line-height: 1; letter-spacing: -.06em; font-weight: 800; }
+    .level-caption { margin: 0; color: var(--muted); }
+    .tank { height: 184px; width: 112px; border: 3px solid #9db2c8; border-top: 5px solid #9db2c8; border-radius: 13px 13px 18px 18px; padding: 5px; margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-end; background: #fbfdff; overflow: hidden; }
+    .tank-fill { width: 100%; height: 0%; min-height: 0; border-radius: 6px 6px 10px 10px; background: linear-gradient(180deg, #65b8f2, #1677d2); transition: height .3s ease; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+    .metric { padding: 17px; }
+    .metric .value { margin-top: 7px; font-weight: 780; font-size: clamp(1.35rem, 4vw, 1.9rem); letter-spacing: -.04em; }
+    .metric .unit { color: var(--muted); font-size: .8rem; }
+    .section-title { margin: 24px 0 11px; font-size: 1rem; }
     .history-card { margin-top: 18px; }
-    .history-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+    .history-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
     .history-heading h2 { margin: 0; font-size: 1rem; }
     .history-heading span { color: var(--muted); font-size: .78rem; }
     .chart-wrap { position: relative; height: 230px; width: 100%; }
-    @media (max-width: 520px) { .chart-wrap { height: 200px; } }
+    .state-card { margin-top: 14px; display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+    .state-value { font-weight: 750; }
     .message { display: none; border-radius: 12px; padding: 12px 14px; margin-top: 14px; font-size: .88rem; line-height: 1.45; }
     .message.show { display: block; }
     .message.warn { color: var(--amber); background: var(--amber-soft); }
     .message.error { color: var(--red); background: var(--red-soft); }
-    footer { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 20px; }
-    @media (max-width: 520px) {
-      main { padding-top: 28px; }
-      .level-card { grid-template-columns: 1fr 112px; gap: 8px; padding: 19px; }
-      .tank { width: 92px; height: 150px; }
+    .meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: .82rem; margin-top: 18px; }
+    footer { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 22px; }
+    @media (max-width: 560px) {
+      main { padding-top: 26px; }
+      .overview { grid-template-columns: 1fr 100px; gap: 8px; padding: 18px; }
+      .tank { width: 82px; height: 145px; }
+      .metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .metric { padding: 14px; }
+      .metrics .metric:last-child { grid-column: 1 / -1; }
       .card { padding: 18px; }
-      .probes { gap: 7px; }
-      .probe { padding: 12px 5px; }
-      .probe-name { font-size: .79rem; }
+      .chart-wrap { height: 205px; }
     }
   </style>
 </head>
@@ -79,156 +76,85 @@
   <main>
     <header>
       <div>
-        <h1>Water Level Monitor</h1>
-        <p class="sub">ESP32 · Four-level detection</p>
+        <h1>Water Tank Monitor</h1>
+        <p class="sub">ESP32 · JSN-SR04T ultrasonic sensor</p>
       </div>
       <div id="device-status" class="pill"><span class="dot"></span><span>WAITING</span></div>
     </header>
 
-    <section class="card level-card" aria-live="polite">
+    <section class="card overview" aria-live="polite">
       <div>
         <div class="eyebrow">Current water level</div>
         <div id="level-number" class="level-number">—%</div>
-        <p id="level-caption" class="level-caption">Waiting for the first reading</p>
+        <p id="level-caption" class="level-caption">Waiting for ultrasonic readings</p>
       </div>
-      <div id="tank" class="tank" role="img" aria-label="Four-level tank indicator">
-        <div class="tank-segment" data-level="4"></div>
-        <div class="tank-segment" data-level="3"></div>
-        <div class="tank-segment" data-level="2"></div>
-        <div class="tank-segment" data-level="1"></div>
+      <div class="tank" role="img" aria-label="Water tank fill indicator">
+        <div id="tank-fill" class="tank-fill"></div>
       </div>
     </section>
 
-    <h2 class="section-title">Probe status</h2>
-    <section class="probes" aria-label="Individual probe status">
-      <div class="probe" data-probe="1"><span class="probe-mark"></span><span class="probe-name">25%</span><span class="probe-state">—</span></div>
-      <div class="probe" data-probe="2"><span class="probe-mark"></span><span class="probe-name">50%</span><span class="probe-state">—</span></div>
-      <div class="probe" data-probe="3"><span class="probe-mark"></span><span class="probe-name">75%</span><span class="probe-state">—</span></div>
-      <div class="probe" data-probe="4"><span class="probe-mark"></span><span class="probe-name">100%</span><span class="probe-state">—</span></div>
+    <section class="metrics" aria-label="Current measurements">
+      <div class="card metric">
+        <div class="eyebrow">Water height</div>
+        <div id="water-height" class="value">—</div>
+        <div class="unit">centimetres</div>
+      </div>
+      <div class="card metric">
+        <div class="eyebrow">Sensor distance</div>
+        <div id="distance" class="value">—</div>
+        <div class="unit">centimetres</div>
+      </div>
+      <div class="card metric">
+        <div class="eyebrow">Sensor state</div>
+        <div id="sensor-state" class="value">Waiting</div>
+        <div class="unit">latest valid device message</div>
+      </div>
     </section>
 
     <section class="card history-card">
       <div class="history-heading">
         <h2>Water level history</h2>
-        <span>Last 40 minutes</span>
+        <span>Recent readings</span>
       </div>
       <div class="chart-wrap">
-        <canvas id="level-history" aria-label="Water level over time" role="img"></canvas>
+        <canvas id="level-history" aria-label="Water level percentage over time" role="img"></canvas>
       </div>
     </section>
 
     <div id="message" class="message"></div>
     <div class="meta">
       <span>Last update: <strong id="last-update">—</strong></span>
-      <span id="refresh-label">Refreshing every 10 seconds</span>
+      <span id="refresh-label">Refreshes every 10 seconds</span>
     </div>
-    <footer>Water Level Monitor · Data provided by ThingSpeak</footer>
+    <footer>Water Tank Monitor · Ultrasonic measurements via ThingSpeak</footer>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
-    // Paste your new PUBLIC water-level ThingSpeak Channel ID here.
-    // The channel must be public so this page can read it without exposing a key.
+    // Ultrasonic channel schema:
+    // field1 = water height in cm
+    // field2 = sensor-to-water distance in cm
+    // field3 = water level percentage (0-100)
+    // field4 = status code: 10 valid, 11 no echo, 12 too close
+    // Codes 10-12 distinguish this format from the old 0/1 probe-state entries.
     const CHANNEL_ID = "3567261";
-    const READ_API_KEY = ""; // Leave blank for a public channel.
-    // Poll twice as often as the ESP32 upload interval for a responsive dashboard.
+    const READ_API_KEY = ""; // Leave blank when the channel is public.
     const REFRESH_INTERVAL_MS = 10000;
-    const HISTORY_RESULTS = 120; // 120 readings x 20 seconds ≈ 40 minutes
-
+    const HISTORY_RESULTS = 120;
     const OFFLINE_AFTER_SECONDS = 90;
 
     const statusEl = document.getElementById("device-status");
     const levelNumberEl = document.getElementById("level-number");
     const levelCaptionEl = document.getElementById("level-caption");
+    const waterHeightEl = document.getElementById("water-height");
+    const distanceEl = document.getElementById("distance");
+    const sensorStateEl = document.getElementById("sensor-state");
+    const tankFillEl = document.getElementById("tank-fill");
     const lastUpdateEl = document.getElementById("last-update");
     const messageEl = document.getElementById("message");
+
     let levelChart = null;
     let refreshInProgress = false;
-
-    function getLevel(states) {
-      let level = 0;
-      for (let i = 0; i < states.length; i++) {
-        if (states[i]) level = i + 1;
-        else break;
-      }
-      return level;
-    }
-
-    function renderHistory(feeds) {
-      const validFeeds = feeds
-        .filter(feed => [feed.field1, feed.field2, feed.field3, feed.field4]
-          .every(value => value !== null && value !== undefined && value !== ""))
-        .map(feed => {
-          const states = [feed.field1, feed.field2, feed.field3, feed.field4]
-            .map(value => Number(value) >= 1);
-          const timestamp = new Date(feed.created_at);
-          return {
-            timestamp,
-            label: timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-            level: getLevel(states)
-          };
-        })
-        .filter(point => Number.isFinite(point.timestamp.getTime()));
-
-      const labels = validFeeds.map(point => point.label);
-      const values = validFeeds.map(point => point.level);
-      const canvas = document.getElementById("level-history");
-
-      if (!levelChart) {
-        levelChart = new Chart(canvas, {
-          type: "line",
-          data: {
-            labels,
-            datasets: [{
-              label: "Water level (%)",
-              data: values,
-              stepped: "before",
-              borderColor: "#1677d2",
-              backgroundColor: "rgba(22,119,210,.12)",
-              fill: true,
-              borderWidth: 2,
-              pointRadius: 1.5,
-              pointHoverRadius: 4,
-              tension: 0
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: false,
-            interaction: { intersect: false, mode: "index" },
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: context => "Water level: " + (context.parsed.y * 25) + "%"
-                }
-              }
-            },
-            scales: {
-              x: {
-                grid: { display: false },
-                ticks: { maxTicksLimit: 6, maxRotation: 0, autoSkip: true, color: "#667085" }
-              },
-              y: {
-                min: 0,
-                max: 4,
-                ticks: {
-                  stepSize: 1,
-                  color: "#667085",
-                  callback: value => (value * 25) + "%"
-                },
-                grid: { color: "#edf1f5" }
-              }
-            }
-          }
-        });
-      } else {
-        levelChart.data.labels = labels;
-        levelChart.data.datasets[0].data = values;
-        levelChart.update("none");
-      }
-    }
 
     function setStatus(label, online) {
       statusEl.className = "pill " + (online ? "online" : "offline");
@@ -245,19 +171,93 @@
       messageEl.className = "message";
     }
 
-    function renderProbes(states) {
-      states.forEach((wet, index) => {
-        const card = document.querySelector('[data-probe="' + (index + 1) + '"]');
-        card.classList.toggle("wet", wet === true);
-        card.querySelector(".probe-state").textContent = wet ? "WET" : "DRY";
-      });
+    function numeric(value) {
+      if (value === null || value === undefined || value === "") return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
     }
 
-    function renderTank(level) {
-      document.querySelectorAll(".tank-segment").forEach(segment => {
-        const segmentLevel = Number(segment.dataset.level);
-        segment.classList.toggle("active", segmentLevel <= level);
-      });
+    function statusCode(feed) {
+      return numeric(feed.field4);
+    }
+
+    function formatCm(value) {
+      return value === null ? "—" : value.toFixed(1);
+    }
+
+    function renderHistory(feeds) {
+      const points = feeds
+        .filter(feed => statusCode(feed) === 10)
+        .map(feed => {
+          const percent = numeric(feed.field3);
+          const date = new Date(feed.created_at);
+          return { percent, date };
+        })
+        .filter(point => point.percent !== null && point.percent >= 0 && point.percent <= 100 &&
+          Number.isFinite(point.date.getTime()));
+
+      const labels = points.map(point => point.date.toLocaleTimeString([], {
+        hour: "2-digit", minute: "2-digit"
+      }));
+      const values = points.map(point => point.percent);
+      const canvas = document.getElementById("level-history");
+
+      if (!levelChart) {
+        levelChart = new Chart(canvas, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [{
+              label: "Water level",
+              data: values,
+              borderColor: "#1677d2",
+              backgroundColor: "rgba(22,119,210,.12)",
+              fill: true,
+              borderWidth: 2,
+              pointRadius: 1.5,
+              pointHoverRadius: 4,
+              tension: .2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { intersect: false, mode: "index" },
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: context => "Water level: " + context.parsed.y + "%" } }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { maxTicksLimit: 6, maxRotation: 0, color: "#667085" }
+              },
+              y: {
+                min: 0,
+                max: 100,
+                ticks: { stepSize: 20, color: "#667085", callback: value => value + "%" },
+                grid: { color: "#edf1f5" }
+              }
+            }
+          }
+        });
+      } else {
+        levelChart.data.labels = labels;
+        levelChart.data.datasets[0].data = values;
+        levelChart.update("none");
+      }
+    }
+
+    function renderEmptyState(message, type) {
+      levelNumberEl.textContent = "—%";
+      levelCaptionEl.textContent = "Waiting for ultrasonic readings";
+      waterHeightEl.textContent = "—";
+      distanceEl.textContent = "—";
+      sensorStateEl.textContent = "No data";
+      tankFillEl.style.height = "0%";
+      setStatus("NO DATA", false);
+      showMessage(message, type || "warn");
     }
 
     async function refresh() {
@@ -265,62 +265,85 @@
       refreshInProgress = true;
 
       if (!/^\d+$/.test(CHANNEL_ID)) {
-        setStatus("SETUP NEEDED", false);
-        showMessage("Add your ThingSpeak Channel ID in index.html, then publish the page again.", "warn");
+        renderEmptyState("Set CHANNEL_ID in index.html before publishing.", "warn");
         refreshInProgress = false;
         return;
       }
 
       try {
-        let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?results=${HISTORY_RESULTS}`;
-        if (READ_API_KEY) url += `&api_key=${encodeURIComponent(READ_API_KEY)}`;
+        let url = "https://api.thingspeak.com/channels/" + CHANNEL_ID +
+          "/feeds.json?results=" + HISTORY_RESULTS;
+        if (READ_API_KEY) url += "&api_key=" + encodeURIComponent(READ_API_KEY);
 
         const response = await fetch(url, { cache: "no-store" });
         if (!response.ok) throw new Error("ThingSpeak returned HTTP " + response.status);
+
         const data = await response.json();
-        if (!data.feeds || data.feeds.length === 0) {
-          setStatus("NO DATA", false);
-          showMessage("The channel has no readings yet. Power the ESP32 and check its Serial Monitor.", "warn");
+        const feeds = Array.isArray(data.feeds) ? data.feeds : [];
+        const latest = feeds.slice().reverse().find(feed => [10, 11, 12].includes(statusCode(feed)));
+
+        renderHistory(feeds);
+
+        if (!latest) {
+          renderEmptyState(
+            "No ultrasonic-format readings found yet. The dashboard expects field 4 status codes 10, 11, or 12. Existing probe readings are ignored.",
+            "warn"
+          );
+          lastUpdateEl.textContent = "—";
           return;
         }
 
-        renderHistory(data.feeds);
-        const feed = data.feeds[data.feeds.length - 1];
-        const fields = [feed.field1, feed.field2, feed.field3, feed.field4];
-        if (fields.some(value => value === null || value === undefined || value === "")) {
-          throw new Error("The latest ThingSpeak entry is missing one or more of fields 1–4.");
-        }
-
-        const states = fields.map(value => Number(value) >= 1);
-        const highestWet = states.reduce((highest, wet, index) => wet ? index + 1 : highest, 0);
-        let contiguousLevel = 0;
-        for (let i = 0; i < states.length; i++) {
-          if (states[i]) contiguousLevel = i + 1;
-          else break;
-        }
-        const inconsistent = states.some((wet, index) => wet && index > 0 && !states[index - 1]);
-        const timestamp = new Date(feed.created_at);
+        const timestamp = new Date(latest.created_at);
         const ageSeconds = Math.max(0, (Date.now() - timestamp.getTime()) / 1000);
         const online = Number.isFinite(ageSeconds) && ageSeconds <= OFFLINE_AFTER_SECONDS;
-
-        renderProbes(states);
-        renderTank(inconsistent ? highestWet : contiguousLevel);
-        levelNumberEl.textContent = inconsistent ? "CHECK" : `${contiguousLevel * 25}%`;
-        levelCaptionEl.textContent = inconsistent
-          ? "Probe pattern is inconsistent"
-          : contiguousLevel === 0 ? "No probes are detecting water"
-          : contiguousLevel === 4 ? "Maximum water level reached"
-          : `Water level detected at ${contiguousLevel * 25}%`;
+        const status = statusCode(latest);
+        const waterHeight = numeric(latest.field1);
+        const distance = numeric(latest.field2);
+        const percent = numeric(latest.field3);
 
         setStatus(online ? "ONLINE" : "OFFLINE", online);
         lastUpdateEl.textContent = Number.isFinite(timestamp.getTime())
           ? timestamp.toLocaleString()
           : "Unknown";
 
-        if (inconsistent) {
-          showMessage("A higher probe is wet while a lower probe is dry. Check probe wiring, spacing, or contact with water.", "warn");
-        } else if (!online) {
-          showMessage("The last reading is old. The ESP32 may be powered off or disconnected from Wi-Fi.", "warn");
+        if (status === 11) {
+          levelNumberEl.textContent = "—%";
+          levelCaptionEl.textContent = "Sensor did not receive an echo";
+          waterHeightEl.textContent = "—";
+          distanceEl.textContent = "—";
+          sensorStateEl.textContent = "NO ECHO";
+          tankFillEl.style.height = "0%";
+          showMessage("Check the sensor, cable, power, and target surface. A missing echo is not treated as an empty tank.", "error");
+          return;
+        }
+
+        if (status === 12) {
+          levelNumberEl.textContent = "NEAR FULL";
+          levelCaptionEl.textContent = "Water is inside the sensor's minimum range";
+          waterHeightEl.textContent = waterHeight === null ? "—" : formatCm(waterHeight);
+          distanceEl.textContent = distance === null ? "Too close" : formatCm(distance);
+          sensorStateEl.textContent = "TOO CLOSE";
+          tankFillEl.style.height = "100%";
+          showMessage("The water surface is closer than the sensor's configured minimum distance. The exact level cannot be measured reliably in this zone.", "warn");
+          return;
+        }
+
+        if (waterHeight === null || distance === null || percent === null ||
+            percent < 0 || percent > 100) {
+          throw new Error("The latest ultrasonic entry has missing or invalid field values.");
+        }
+
+        levelNumberEl.textContent = Math.round(percent) + "%";
+        levelCaptionEl.textContent = percent <= 3 ? "Tank is nearly empty" :
+          percent >= 95 ? "Tank is nearly full" : "Current estimated fill level";
+        waterHeightEl.textContent = formatCm(waterHeight);
+        distanceEl.textContent = formatCm(distance);
+        sensorStateEl.textContent = "NORMAL";
+        tankFillEl.style.height = percent + "%";
+
+        if (!online) {
+          showMessage("The latest reading is older than " + OFFLINE_AFTER_SECONDS +
+            " seconds. Check the ESP32 power and network connection.", "warn");
         } else {
           clearMessage();
         }
