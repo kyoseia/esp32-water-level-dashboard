@@ -37,7 +37,8 @@ constexpr float EMPTY_THRESHOLD_CM = 5.0f;
 constexpr unsigned long ECHO_TIMEOUT_US = 30000UL;
 constexpr unsigned long MEASUREMENT_INTERVAL_MS = 1000UL;
 constexpr unsigned long THINGSPEAK_INTERVAL_MS = 20000UL; // Free ThingSpeak: >= 15 s.
-constexpr unsigned long WIFI_RETRY_INTERVAL_MS = 15000UL;
+constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000UL;
+constexpr unsigned long WIFI_RETRY_DELAY_MS = 2000UL;
 constexpr unsigned long HTTP_TIMEOUT_MS = 10000UL;
 
 const char *THINGSPEAK_UPDATE_URL = "https://api.thingspeak.com/update";
@@ -64,7 +65,11 @@ bool firstUploadPending = true;
 
 unsigned long lastMeasurementMs = 0;
 unsigned long lastUploadAttemptMs = 0;
-unsigned long lastWifiAttemptMs = 0;
+unsigned long wifiConnectStartedMs = 0;
+unsigned long wifiRetryAtMs = 0;
+bool wifiConnecting = false;
+bool wifiRetryWaiting = false;
+bool wifiHasConnected = false;
 
 void printLcdLine(uint8_t row, const char *text) {
   lcd.setCursor(0, row);
@@ -213,6 +218,15 @@ bool thingSpeakKeyConfigured() {
          strcmp(THINGSPEAK_WRITE_API_KEY, "YOUR_WRITE_API_KEY") != 0;
 }
 
+void beginWiFiConnection() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  wifiConnecting = true;
+  wifiConnectStartedMs = millis();
+
+  Serial.print("Connecting to Wi-Fi: ");
+  Serial.println(WIFI_SSID);
+}
+
 void startWiFi() {
   if (!wifiSettingsConfigured()) {
     Serial.println("Wi-Fi settings missing. Edit WIFI_SSID and WIFI_PASSWORD.");
@@ -220,27 +234,60 @@ void startWiFi() {
   }
 
   WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  lastWifiAttemptMs = millis();
 
-  Serial.print("Connecting to Wi-Fi: ");
-  Serial.println(WIFI_SSID);
+  // Start only one connection attempt. Do not call WiFi.begin() again while
+  // the station is still connecting.
+  beginWiFiConnection();
+}
+
+void scheduleWiFiRetry(unsigned long now) {
+  WiFi.disconnect(false, false);
+  wifiConnecting = false;
+  wifiRetryWaiting = true;
+  wifiRetryAtMs = now + WIFI_RETRY_DELAY_MS;
 }
 
 void maintainWiFi() {
-  if (!wifiSettingsConfigured() || WiFi.status() == WL_CONNECTED) {
+  if (!wifiSettingsConfigured()) {
     return;
   }
 
   const unsigned long now = millis();
 
-  if (now - lastWifiAttemptMs >= WIFI_RETRY_INTERVAL_MS) {
-    Serial.println("Wi-Fi disconnected. Retrying...");
-    WiFi.disconnect();
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    lastWifiAttemptMs = now;
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiConnecting = false;
+    wifiRetryWaiting = false;
+
+    if (!wifiHasConnected) {
+      wifiHasConnected = true;
+      Serial.print("Wi-Fi connected. IP address: ");
+      Serial.println(WiFi.localIP());
+    }
+    return;
+  }
+
+  if (wifiConnecting) {
+    if (now - wifiConnectStartedMs >= WIFI_CONNECT_TIMEOUT_MS) {
+      Serial.println("Wi-Fi connection timed out. Disconnecting before retry.");
+      wifiHasConnected = false;
+      scheduleWiFiRetry(now);
+    }
+    return;
+  }
+
+  if (wifiHasConnected) {
+    Serial.println("Wi-Fi connection lost. Scheduling reconnect.");
+    wifiHasConnected = false;
+    scheduleWiFiRetry(now);
+    return;
+  }
+
+  if (wifiRetryWaiting &&
+      static_cast<long>(now - wifiRetryAtMs) >= 0) {
+    wifiRetryWaiting = false;
+    Serial.println("Retrying Wi-Fi connection...");
+    beginWiFiConnection();
   }
 }
 
