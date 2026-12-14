@@ -110,10 +110,10 @@ The 20x4 LCD uses these four rows:
 |---|---|
 | 1 | `Fill: 75%` |
 | 2 | `Status: NORMAL` |
-| 3 | `Sensor: 1.16m` |
+| 3 | `Height: 1.16m` |
 | 4 | `WiFi: <network name>` |
 
-Status labels are `FULL`, `NEAR FULL`, `NORMAL`, `LOW`, `EMPTY`, and `CHECK SENSOR`. The sensor row shows the calculated water height in meters, or `Sensor: CHECK SENSOR` when no reading is available. The cloud firmware limits the Wi-Fi name to the remaining LCD width (14 characters after `WiFi: `); the local-only test sketch displays `WiFi: DISABLED`.
+Status labels are `FULL`, `NEAR FULL`, `NORMAL`, `LOW`, `EMPTY`, and `CHECK SENSOR`. The height row shows the calculated water height in meters, or `Height: CHECK SENSOR` when no reading is available. The cloud firmware limits the Wi-Fi name to the remaining LCD width (14 characters after `WiFi: `); the local-only test sketch displays `WiFi: DISABLED`.
 
 ### Arduino IDE
 
