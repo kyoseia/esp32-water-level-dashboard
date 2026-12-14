@@ -150,43 +150,51 @@ WaterReading measureWaterLevel() {
   return reading;
 }
 
+void displayWiFiName() {
+  char line[21];
+
+  if (WIFI_SSID[0] == '\0' ||
+      strcmp(WIFI_SSID, "YOUR_WIFI_NAME") == 0) {
+    snprintf(line, sizeof(line), "WiFi: NOT SET");
+  } else {
+    // Six characters for "WiFi: " leaves fourteen for the SSID.
+    snprintf(line, sizeof(line), "WiFi: %.14s", WIFI_SSID);
+  }
+
+  printLcdLine(3, line);
+}
+
 void displayReading(const WaterReading &reading) {
   char line[21];
 
-  printLcdLine(0, "WATER TANK MONITOR");
-
   if (reading.status == READING_SENSOR_ERROR) {
-    printLcdLine(1, "Distance: --");
-    printLcdLine(2, "Water: --");
-    printLcdLine(3, "Status: CHECK SENSOR");
+    printLcdLine(0, "Fill: --");
+    printLcdLine(1, "Status: CHECK SENSOR");
+    printLcdLine(2, "Sensor: CHECK SENSOR");
+    displayWiFiName();
     return;
   }
+
+  snprintf(line, sizeof(line), "Fill: %d%%", reading.fillPercent);
+  printLcdLine(0, line);
 
   if (reading.status == READING_FULL) {
-    snprintf(line, sizeof(line), "Distance: %5.1f cm", reading.distanceCm);
-    printLcdLine(1, line);
-    printLcdLine(2, "Water: FULL");
-    printLcdLine(3, "Fill: 100% FULL");
-    return;
-  }
-
-  snprintf(line, sizeof(line), "Distance: %5.1f cm", reading.distanceCm);
-  printLcdLine(1, line);
-
-  snprintf(line, sizeof(line), "Water: %6.1f cm", reading.waterLevelCm);
-  printLcdLine(2, line);
-
-  if (reading.waterLevelCm <= EMPTY_THRESHOLD_CM) {
-    printLcdLine(3, "Fill:  0%  EMPTY/LOW");
-  } else if (reading.fillPercent >= 95) {
-    snprintf(line, sizeof(line), "Fill: %3d%%  NEAR FULL", reading.fillPercent);
-    printLcdLine(3, line);
+    printLcdLine(1, "Status: FULL");
+  } else if (reading.waterLevelCm <= EMPTY_THRESHOLD_CM) {
+    printLcdLine(1, "Status: EMPTY");
+  } else if (reading.fillPercent <= 20) {
+    printLcdLine(1, "Status: LOW");
+  } else if (reading.fillPercent >= 90) {
+    printLcdLine(1, "Status: NEAR FULL");
   } else {
-    snprintf(line, sizeof(line), "Fill: %3d%%  NORMAL", reading.fillPercent);
-    printLcdLine(3, line);
+    printLcdLine(1, "Status: NORMAL");
   }
-}
 
+  snprintf(line, sizeof(line), "Sensor: %.2fm",
+           reading.waterLevelCm / 100.0f);
+  printLcdLine(2, line);
+  displayWiFiName();
+}
 void printSerialReading(const WaterReading &reading) {
   if (reading.status == READING_SENSOR_ERROR) {
     Serial.println("Status: CHECK SENSOR");
@@ -390,10 +398,10 @@ void setup() {
   pinMode(ECHO_PIN, INPUT);
   digitalWrite(TRIG_PIN, LOW);
 
-  printLcdLine(0, "WATER TANK MONITOR");
-  printLcdLine(1, "Starting sensor...");
-  printLcdLine(2, "Connecting Wi-Fi");
-  printLcdLine(3, "ThingSpeak enabled");
+  printLcdLine(0, "Fill: --");
+  printLcdLine(1, "Status: STARTING");
+  printLcdLine(2, "Sensor: STARTING");
+  displayWiFiName();
 
   Serial.println();
   Serial.println("ESP32 JSN-SR04T + LCD + ThingSpeak");
