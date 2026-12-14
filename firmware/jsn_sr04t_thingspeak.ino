@@ -1,0 +1,384 @@
+#include <Wire.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <LiquidCrystal_I2C.h>
+
+// ---------- USER SETTINGS ----------
+// Enter your home Wi-Fi details here. The ESP32 uses Wi-Fi only for cloud
+// uploads; the JSN-SR04T remains connected by wire.
+const char *WIFI_SSID = "YOUR_WIFI_NAME";
+const char *WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+
+// Use the WRITE API key for ThingSpeak channel 3567261.
+// Do not publish your real key in a public GitHub repository.
+const char *THINGSPEAK_WRITE_API_KEY = "YOUR_WRITE_API_KEY";
+
+// ---------- HARDWARE PINS ----------
+LiquidCrystal_I2C lcd(0x27, 20, 4);
+
+constexpr uint8_t TRIG_PIN = 18;
+constexpr uint8_t ECHO_PIN = 34;
+
+// ---------- TANK CALIBRATION ----------
+constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Measure transducer face to tank bottom.
+constexpr float MIN_DISTANCE_CM = 25.0f;      // Confirm for your JSN-SR04T revision.
+
+// Default full level assumes the highest safe measurable water level is at
+// MIN_DISTANCE_CM from the sensor. Change this if your tank's marked FULL
+// level is lower than that.
+constexpr float TANK_FULL_HEIGHT_CM =
+  SENSOR_TO_BOTTOM_CM - MIN_DISTANCE_CM;
+
+constexpr float EMPTY_THRESHOLD_CM = 5.0f;
+
+// ---------- TIMING ----------
+constexpr unsigned long ECHO_TIMEOUT_US = 30000UL;
+constexpr unsigned long MEASUREMENT_INTERVAL_MS = 1000UL;
+constexpr unsigned long THINGSPEAK_INTERVAL_MS = 20000UL; // Free ThingSpeak: >= 15 s.
+constexpr unsigned long WIFI_RETRY_INTERVAL_MS = 15000UL;
+constexpr unsigned long HTTP_TIMEOUT_MS = 10000UL;
+
+const char *THINGSPEAK_UPDATE_URL = "https://api.thingspeak.com/update";
+
+enum ReadingStatus {
+  READING_VALID,
+  READING_NO_ECHO,
+  READING_TOO_CLOSE
+};
+
+struct WaterReading {
+  ReadingStatus status;
+  float distanceCm;
+  float waterLevelCm;
+  int fillPercent;
+};
+
+WaterReading currentReading = {
+  READING_NO_ECHO, -1.0f, -1.0f, -1
+};
+
+bool hasReading = false;
+bool firstUploadPending = true;
+
+unsigned long lastMeasurementMs = 0;
+unsigned long lastUploadAttemptMs = 0;
+unsigned long lastWifiAttemptMs = 0;
+
+void printLcdLine(uint8_t row, const char *text) {
+  lcd.setCursor(0, row);
+
+  uint8_t column = 0;
+  while (column < 20 && text[column] != '\0') {
+    lcd.print(text[column]);
+    column++;
+  }
+
+  while (column < 20) {
+    lcd.print(' ');
+    column++;
+  }
+}
+
+float readDistanceCm() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(TRIG_PIN, LOW);
+
+  const unsigned long duration = pulseIn(
+    ECHO_PIN,
+    HIGH,
+    ECHO_TIMEOUT_US
+  );
+
+  if (duration == 0) {
+    return -1.0f;
+  }
+
+  return static_cast<float>(duration) / 58.0f;
+}
+
+WaterReading measureWaterLevel() {
+  WaterReading reading = {
+    READING_NO_ECHO, -1.0f, -1.0f, -1
+  };
+
+  const float distance = readDistanceCm();
+
+  if (distance < 0.0f) {
+    return reading;
+  }
+
+  reading.distanceCm = distance;
+
+  if (distance < MIN_DISTANCE_CM) {
+    reading.status = READING_TOO_CLOSE;
+    return reading;
+  }
+
+  reading.status = READING_VALID;
+  reading.waterLevelCm = SENSOR_TO_BOTTOM_CM - distance;
+
+  if (reading.waterLevelCm < 0.0f) {
+    reading.waterLevelCm = 0.0f;
+  } else if (reading.waterLevelCm > SENSOR_TO_BOTTOM_CM) {
+    reading.waterLevelCm = SENSOR_TO_BOTTOM_CM;
+  }
+
+  float percentage = 0.0f;
+
+  if (TANK_FULL_HEIGHT_CM > 0.0f) {
+    percentage = (reading.waterLevelCm / TANK_FULL_HEIGHT_CM) * 100.0f;
+  }
+
+  if (percentage < 0.0f) percentage = 0.0f;
+  if (percentage > 100.0f) percentage = 100.0f;
+
+  reading.fillPercent = static_cast<int>(percentage + 0.5f);
+  return reading;
+}
+
+void displayReading(const WaterReading &reading) {
+  char line[21];
+
+  printLcdLine(0, "WATER TANK MONITOR");
+
+  if (reading.status == READING_NO_ECHO) {
+    printLcdLine(1, "Distance: NO ECHO");
+    printLcdLine(2, "Water level: --");
+    printLcdLine(3, "Status: CHECK SENSOR");
+    return;
+  }
+
+  if (reading.status == READING_TOO_CLOSE) {
+    printLcdLine(1, "Distance: TOO CLOSE");
+    printLcdLine(2, "Water level: NEAR FULL");
+    printLcdLine(3, "Status: SENSOR LIMIT");
+    return;
+  }
+
+  snprintf(line, sizeof(line), "Distance: %5.1f cm", reading.distanceCm);
+  printLcdLine(1, line);
+
+  snprintf(line, sizeof(line), "Water: %6.1f cm", reading.waterLevelCm);
+  printLcdLine(2, line);
+
+  if (reading.waterLevelCm <= EMPTY_THRESHOLD_CM) {
+    printLcdLine(3, "Fill:  0%  EMPTY/LOW");
+  } else if (reading.fillPercent >= 95) {
+    snprintf(line, sizeof(line), "Fill: %3d%%  NEAR FULL", reading.fillPercent);
+    printLcdLine(3, line);
+  } else {
+    snprintf(line, sizeof(line), "Fill: %3d%%  NORMAL", reading.fillPercent);
+    printLcdLine(3, line);
+  }
+}
+
+void printSerialReading(const WaterReading &reading) {
+  if (reading.status == READING_NO_ECHO) {
+    Serial.println("Sensor status: NO_ECHO");
+    return;
+  }
+
+  if (reading.status == READING_TOO_CLOSE) {
+    Serial.print("Sensor status: TOO_CLOSE; distance: ");
+    Serial.print(reading.distanceCm, 1);
+    Serial.println(" cm");
+    return;
+  }
+
+  Serial.print("Distance: ");
+  Serial.print(reading.distanceCm, 1);
+  Serial.print(" cm | Water: ");
+  Serial.print(reading.waterLevelCm, 1);
+  Serial.print(" cm | Fill: ");
+  Serial.print(reading.fillPercent);
+  Serial.println("%");
+}
+
+bool wifiSettingsConfigured() {
+  return strlen(WIFI_SSID) > 0 &&
+         strcmp(WIFI_SSID, "YOUR_WIFI_NAME") != 0 &&
+         strlen(WIFI_PASSWORD) > 0 &&
+         strcmp(WIFI_PASSWORD, "YOUR_WIFI_PASSWORD") != 0;
+}
+
+bool thingSpeakKeyConfigured() {
+  return strlen(THINGSPEAK_WRITE_API_KEY) > 0 &&
+         strcmp(THINGSPEAK_WRITE_API_KEY, "YOUR_WRITE_API_KEY") != 0;
+}
+
+void startWiFi() {
+  if (!wifiSettingsConfigured()) {
+    Serial.println("Wi-Fi settings missing. Edit WIFI_SSID and WIFI_PASSWORD.");
+    return;
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lastWifiAttemptMs = millis();
+
+  Serial.print("Connecting to Wi-Fi: ");
+  Serial.println(WIFI_SSID);
+}
+
+void maintainWiFi() {
+  if (!wifiSettingsConfigured() || WiFi.status() == WL_CONNECTED) {
+    return;
+  }
+
+  const unsigned long now = millis();
+
+  if (now - lastWifiAttemptMs >= WIFI_RETRY_INTERVAL_MS) {
+    Serial.println("Wi-Fi disconnected. Retrying...");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    lastWifiAttemptMs = now;
+  }
+}
+
+bool uploadToThingSpeak(const WaterReading &reading) {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("ThingSpeak upload skipped: Wi-Fi is not connected.");
+    return false;
+  }
+
+  if (!thingSpeakKeyConfigured()) {
+    Serial.println("ThingSpeak upload skipped: Write API key is not configured.");
+    return false;
+  }
+
+  String payload = "api_key=";
+  payload += THINGSPEAK_WRITE_API_KEY;
+
+  // Keep these fields aligned with index.html:
+  // field1 = water height (cm)
+  // field2 = sensor-to-water distance (cm)
+  // field3 = fill percentage (0-100)
+  // field4 = status: 10 valid, 11 no echo, 12 too close
+  if (reading.status == READING_VALID) {
+    payload += "&field1=" + String(reading.waterLevelCm, 1);
+    payload += "&field2=" + String(reading.distanceCm, 1);
+    payload += "&field3=" + String(reading.fillPercent);
+    payload += "&field4=10";
+  } else if (reading.status == READING_TOO_CLOSE) {
+    payload += "&field2=" + String(reading.distanceCm, 1);
+    payload += "&field4=12";
+  } else {
+    payload += "&field4=11";
+  }
+
+  // HTTPS encrypts the request. setInsecure() skips certificate-chain
+  // verification; use setCACert() with a trusted root CA for strict validation.
+  WiFiClientSecure secureClient;
+  secureClient.setInsecure();
+  secureClient.setTimeout(HTTP_TIMEOUT_MS);
+
+  HTTPClient http;
+  http.setConnectTimeout(HTTP_TIMEOUT_MS);
+  http.setTimeout(HTTP_TIMEOUT_MS);
+
+  if (!http.begin(secureClient, THINGSPEAK_UPDATE_URL)) {
+    Serial.println("ThingSpeak: could not start HTTPS connection.");
+    return false;
+  }
+
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+
+  Serial.println("Uploading latest reading to ThingSpeak...");
+  const int httpCode = http.POST(payload);
+  const String response = http.getString();
+
+  http.end();
+  secureClient.stop();
+
+  if (httpCode != HTTP_CODE_OK) {
+    Serial.print("ThingSpeak HTTP error: ");
+    Serial.println(httpCode);
+    if (response.length() > 0) {
+      Serial.print("Response: ");
+      Serial.println(response);
+    }
+    return false;
+  }
+
+  String result = response;
+  result.trim();
+
+  // ThingSpeak returns the new entry ID on success, or 0 if it rejects it.
+  const long entryId = result.toInt();
+
+  if (entryId > 0) {
+    Serial.print("ThingSpeak upload successful. Entry ID: ");
+    Serial.println(entryId);
+    return true;
+  }
+
+  Serial.print("ThingSpeak did not accept the update. Response: ");
+  Serial.println(result);
+  return false;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  Wire.begin(21, 22);
+  Wire.setClock(100000);
+
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  digitalWrite(TRIG_PIN, LOW);
+
+  printLcdLine(0, "WATER TANK MONITOR");
+  printLcdLine(1, "Starting sensor...");
+  printLcdLine(2, "Connecting Wi-Fi");
+  printLcdLine(3, "ThingSpeak enabled");
+
+  Serial.println();
+  Serial.println("ESP32 JSN-SR04T + LCD + ThingSpeak");
+  Serial.println("Target ThingSpeak channel: 3567261");
+  Serial.println("Sensor link remains wired; Wi-Fi is used for cloud uploads.");
+
+  startWiFi();
+}
+
+void loop() {
+  const unsigned long now = millis();
+
+  maintainWiFi();
+
+  if (!hasReading ||
+      now - lastMeasurementMs >= MEASUREMENT_INTERVAL_MS) {
+    currentReading = measureWaterLevel();
+    hasReading = true;
+    lastMeasurementMs = now;
+
+    displayReading(currentReading);
+    printSerialReading(currentReading);
+  }
+
+  const bool uploadDue =
+    firstUploadPending ||
+    (now - lastUploadAttemptMs >= THINGSPEAK_INTERVAL_MS);
+
+  if (hasReading &&
+      uploadDue &&
+      WiFi.status() == WL_CONNECTED &&
+      thingSpeakKeyConfigured()) {
+    firstUploadPending = false;
+    lastUploadAttemptMs = now;
+    uploadToThingSpeak(currentReading);
+  }
+
+  delay(10);
+}
