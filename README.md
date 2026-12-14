@@ -149,6 +149,16 @@ The dashboard currently leaves `READ_API_KEY` blank, so channel `3567261` must b
 
 GitHub Pages does not receive a direct connection from the ESP32. ThingSpeak is the cloud intermediary.
 
+## Dashboard history
+
+The GitHub Pages dashboard includes a date-range selector for historical water-level graphs. The selected time range is read directly from the ThingSpeak channel using the `start`, `end`, and `timezone=Asia/Manila` parameters.
+
+- Select a start and end date, then click **Load graph**.
+- The dashboard supports ranges of up to 31 days per request.
+- A single day is loaded at full resolution (about 4,320 entries at the 20-second upload interval).
+- For longer ranges, the dashboard uses ThingSpeak time-scale sampling to keep the graph within the API's 8,000-entry response limit.
+- Current tank readings continue refreshing every 10 seconds independently of the selected historical graph.
+
 ## GitHub Pages
 
 Expected site URL:
