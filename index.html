@@ -51,6 +51,12 @@
     .history-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
     .history-heading h2 { margin: 0; font-size: 1rem; }
     .history-heading span { color: var(--muted); font-size: .78rem; }
+    .history-controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin: 15px 0 8px; }
+    .history-controls label { display: grid; gap: 6px; color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .history-controls input, .history-controls button { min-width: 0; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: #fff; color: var(--ink); font: inherit; }
+    .history-controls button { border-color: var(--blue); background: var(--blue); color: #fff; font-weight: 750; cursor: pointer; padding: 0 16px; }
+    .history-controls button:disabled { opacity: .6; cursor: wait; }
+    .history-period { color: var(--muted); font-size: .78rem; min-height: 1.2em; margin: 7px 0 12px; }
     .chart-wrap { position: relative; height: 230px; width: 100%; }
     .state-card { margin-top: 14px; display: flex; justify-content: space-between; gap: 14px; align-items: center; }
     .state-value { font-weight: 750; }
@@ -69,6 +75,8 @@
       .metrics .metric:last-child { grid-column: 1 / -1; }
       .card { padding: 18px; }
       .chart-wrap { height: 205px; }
+      .history-controls { grid-template-columns: 1fr 1fr; }
+      .history-controls button { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -114,8 +122,18 @@
     <section class="card history-card">
       <div class="history-heading">
         <h2>Water level history</h2>
-        <span>Recent readings</span>
+        <span>Choose dates</span>
       </div>
+      <div class="history-controls">
+        <label for="history-start">From
+          <input id="history-start" type="date" required>
+        </label>
+        <label for="history-end">To
+          <input id="history-end" type="date" required>
+        </label>
+        <button id="history-load" type="button">Load graph</button>
+      </div>
+      <p id="history-period" class="history-period" aria-live="polite">Loading selected dates…</p>
       <div class="chart-wrap">
         <canvas id="level-history" aria-label="Water level percentage over time" role="img"></canvas>
       </div>
@@ -152,9 +170,14 @@
     const tankFillEl = document.getElementById("tank-fill");
     const lastUpdateEl = document.getElementById("last-update");
     const messageEl = document.getElementById("message");
+    const historyStartEl = document.getElementById("history-start");
+    const historyEndEl = document.getElementById("history-end");
+    const historyLoadButton = document.getElementById("history-load");
+    const historyPeriodEl = document.getElementById("history-period");
 
     let levelChart = null;
     let refreshInProgress = false;
+    let historyLoadInProgress = false;
 
     function setStatus(label, online) {
       statusEl.className = "pill " + (online ? "online" : "offline");
@@ -185,20 +208,28 @@
       return value === null ? "—" : value.toFixed(1);
     }
 
-    function renderHistory(feeds) {
+    function renderHistory(feeds, startDate, endDate, timescale) {
+      // Field 3 is the water percentage. CHECK SENSOR entries do not write it,
+      // so they are naturally excluded while FULL entries remain at 100%.
       const points = feeds
-        .filter(feed => statusCode(feed) === 10 || statusCode(feed) === 12)
         .map(feed => {
-          const percent = statusCode(feed) === 12 ? 100 : numeric(feed.field3);
+          const percent = numeric(feed.field3);
           const date = new Date(feed.created_at);
           return { percent, date };
         })
-        .filter(point => point.percent !== null && point.percent >= 0 && point.percent <= 100 &&
-          Number.isFinite(point.date.getTime()));
+        .filter(point => point.percent !== null && point.percent >= 0 &&
+          point.percent <= 100 && Number.isFinite(point.date.getTime()));
 
-      const labels = points.map(point => point.date.toLocaleTimeString([], {
-        hour: "2-digit", minute: "2-digit"
-      }));
+      const spansMultipleDays = startDate !== endDate;
+      const labels = points.map(point => {
+        const options = spansMultipleDays
+          ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
+          : { hour: "2-digit", minute: "2-digit" };
+        return new Intl.DateTimeFormat("en-PH", {
+          timeZone: "Asia/Manila",
+          ...options
+        }).format(point.date);
+      });
       const values = points.map(point => point.percent);
       const canvas = document.getElementById("level-history");
 
@@ -214,7 +245,7 @@
               backgroundColor: "rgba(22,119,210,.12)",
               fill: true,
               borderWidth: 2,
-              pointRadius: 1.5,
+              pointRadius: points.length > 500 ? 0 : 1.5,
               pointHoverRadius: 4,
               tension: .2
             }]
@@ -226,7 +257,20 @@
             interaction: { intersect: false, mode: "index" },
             plugins: {
               legend: { display: false },
-              tooltip: { callbacks: { label: context => "Water level: " + context.parsed.y + "%" } }
+              tooltip: {
+                callbacks: {
+                  title: items => {
+                    if (!items.length) return "";
+                    const point = points[items[0].dataIndex];
+                    return new Intl.DateTimeFormat("en-PH", {
+                      timeZone: "Asia/Manila",
+                      dateStyle: "medium",
+                      timeStyle: "short"
+                    }).format(point.date);
+                  },
+                  label: context => "Water level: " + context.parsed.y.toFixed(1) + "%"
+                }
+              }
             },
             scales: {
               x: {
@@ -245,7 +289,104 @@
       } else {
         levelChart.data.labels = labels;
         levelChart.data.datasets[0].data = values;
+        levelChart.data.datasets[0].pointRadius = points.length > 500 ? 0 : 1.5;
         levelChart.update("none");
+      }
+
+      const startLabel = new Date(startDate + "T00:00:00+08:00").toLocaleDateString("en-PH", {
+        timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric"
+      });
+      const endLabel = new Date(endDate + "T00:00:00+08:00").toLocaleDateString("en-PH", {
+        timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric"
+      });
+      const rangeLabel = startDate === endDate ? startLabel : startLabel + " – " + endLabel;
+      const samplingLabel = timescale
+        ? " · sampled every " + (timescale === "daily" ? "day" : timescale + " min")
+        : "";
+      historyPeriodEl.textContent = points.length
+        ? rangeLabel + " · " + points.length.toLocaleString() + " points" + samplingLabel
+        : rangeLabel + " · No water-level readings found";
+    }
+
+    function manilaDateString(date = new Date()) {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Manila",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(date);
+      const values = {};
+      for (const part of parts) values[part.type] = part.value;
+      return values.year + "-" + values.month + "-" + values.day;
+    }
+
+    function manilaMidnightUtc(dateString) {
+      const [year, month, day] = dateString.split("-").map(Number);
+      return Date.UTC(year, month - 1, day) - (8 * 60 * 60 * 1000);
+    }
+
+    function chooseHistoryTimescale(rangeMs) {
+      const estimatedRawEntries = rangeMs / 20000;
+      if (estimatedRawEntries <= 8000) return null;
+
+      const intervals = [10, 15, 20, 30, 60, 240, 720, 1440];
+      for (const minutes of intervals) {
+        if (rangeMs / (minutes * 60 * 1000) <= 8000) return String(minutes);
+      }
+      return "daily";
+    }
+
+    async function loadHistory() {
+      if (historyLoadInProgress) return;
+      const startDate = historyStartEl.value;
+      const endDate = historyEndEl.value;
+      const today = manilaDateString();
+
+      if (!startDate || !endDate) {
+        historyPeriodEl.textContent = "Choose both a start and end date.";
+        return;
+      }
+      if (startDate > endDate) {
+        historyPeriodEl.textContent = "The start date must be on or before the end date.";
+        return;
+      }
+      if (endDate > today) {
+        historyPeriodEl.textContent = "The end date cannot be in the future.";
+        return;
+      }
+
+      historyLoadInProgress = true;
+      historyLoadButton.disabled = true;
+      historyPeriodEl.textContent = "Loading selected dates…";
+
+      try {
+        const rangeMs = manilaMidnightUtc(endDate) + 86400000 -
+          manilaMidnightUtc(startDate);
+        const timescale = chooseHistoryTimescale(rangeMs);
+        const params = new URLSearchParams({
+          start: startDate + " 00:00:00",
+          end: endDate + " 23:59:59",
+          timezone: "Asia/Manila",
+          results: "8000"
+        });
+        if (READ_API_KEY) params.set("api_key", READ_API_KEY);
+        // ThingSpeak supports time-scale buckets for long ranges. This samples
+        // the first stored value in each bucket instead of averaging statuses.
+        if (timescale) params.set("timescale", timescale);
+
+        const url = "https://api.thingspeak.com/channels/" + CHANNEL_ID +
+          "/feeds.json?" + params.toString();
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error("ThingSpeak returned HTTP " + response.status);
+
+        const data = await response.json();
+        const feeds = Array.isArray(data.feeds) ? data.feeds : [];
+        renderHistory(feeds, startDate, endDate, timescale);
+      } catch (error) {
+        historyPeriodEl.textContent = "Could not load the selected graph: " + error.message;
+      } finally {
+        historyLoadInProgress = false;
+        historyLoadButton.disabled = false;
       }
     }
 
@@ -281,8 +422,6 @@
         const data = await response.json();
         const feeds = Array.isArray(data.feeds) ? data.feeds : [];
         const latest = feeds.slice().reverse().find(feed => [10, 11, 12].includes(statusCode(feed)));
-
-        renderHistory(feeds);
 
         if (!latest) {
           renderEmptyState(
@@ -357,6 +496,14 @@
       }
     }
 
+    const today = manilaDateString();
+    historyStartEl.value = today;
+    historyEndEl.value = today;
+    historyStartEl.max = today;
+    historyEndEl.max = today;
+    historyLoadButton.addEventListener("click", loadHistory);
+
+    loadHistory();
     refresh();
     setInterval(refresh, REFRESH_INTERVAL_MS);
   </script>
