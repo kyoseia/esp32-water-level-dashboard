@@ -13,14 +13,15 @@ constexpr uint8_t ECHO_PIN = 34;
 
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Calibrate after mounting.
 constexpr float MIN_DISTANCE_CM = 25.0f;       // Confirm for your JSN-SR04T revision.
+constexpr float TANK_FULL_HEIGHT_CM = SENSOR_TO_BOTTOM_CM - MIN_DISTANCE_CM;
 constexpr float EMPTY_THRESHOLD_CM = 5.0f;
 constexpr unsigned long ECHO_TIMEOUT_US = 30000UL;
 constexpr unsigned long MEASUREMENT_INTERVAL_MS = 250UL;
 
 enum ReadingStatus {
   READING_VALID,
-  READING_NO_ECHO,
-  READING_TOO_CLOSE
+  READING_SENSOR_ERROR,
+  READING_FULL
 };
 
 struct WaterReading {
@@ -69,7 +70,7 @@ float readDistanceCm() {
 }
 
 WaterReading measureWaterLevel() {
-  WaterReading reading = { READING_NO_ECHO, -1.0f, -1.0f, -1 };
+  WaterReading reading = { READING_SENSOR_ERROR, -1.0f, -1.0f, -1 };
 
   const float distance = readDistanceCm();
 
@@ -80,7 +81,9 @@ WaterReading measureWaterLevel() {
   reading.distanceCm = distance;
 
   if (distance < MIN_DISTANCE_CM) {
-    reading.status = READING_TOO_CLOSE;
+    reading.status = READING_FULL;
+    reading.waterLevelCm = TANK_FULL_HEIGHT_CM;
+    reading.fillPercent = 100;
     return reading;
   }
 
@@ -94,7 +97,7 @@ WaterReading measureWaterLevel() {
   }
 
   reading.fillPercent = static_cast<int>(
-    (reading.waterLevelCm / SENSOR_TO_BOTTOM_CM) * 100.0f + 0.5f
+    (reading.waterLevelCm / TANK_FULL_HEIGHT_CM) * 100.0f + 0.5f
   );
 
   if (reading.fillPercent < 0) reading.fillPercent = 0;
@@ -108,17 +111,18 @@ void displayReading(const WaterReading &reading) {
 
   printLcdLine(0, "WATER TANK MONITOR");
 
-  if (reading.status == READING_NO_ECHO) {
-    printLcdLine(1, "Distance: NO ECHO");
-    printLcdLine(2, "Water level: --");
+  if (reading.status == READING_SENSOR_ERROR) {
+    printLcdLine(1, "Distance: --");
+    printLcdLine(2, "Water: --");
     printLcdLine(3, "Status: CHECK SENSOR");
     return;
   }
 
-  if (reading.status == READING_TOO_CLOSE) {
-    printLcdLine(1, "Distance: TOO CLOSE");
-    printLcdLine(2, "Water level: NEAR FULL");
-    printLcdLine(3, "Status: SENSOR LIMIT");
+  if (reading.status == READING_FULL) {
+    snprintf(line, sizeof(line), "Distance: %5.1f cm", reading.distanceCm);
+    printLcdLine(1, line);
+    printLcdLine(2, "Water: FULL");
+    printLcdLine(3, "Fill: 100% FULL");
     return;
   }
 
@@ -140,15 +144,13 @@ void displayReading(const WaterReading &reading) {
 }
 
 void printSerialReading(const WaterReading &reading) {
-  if (reading.status == READING_NO_ECHO) {
-    Serial.println("Sensor status: NO_ECHO");
+  if (reading.status == READING_SENSOR_ERROR) {
+    Serial.println("Status: CHECK SENSOR");
     return;
   }
 
-  if (reading.status == READING_TOO_CLOSE) {
-    Serial.print("Sensor status: TOO_CLOSE; measured distance: ");
-    Serial.print(reading.distanceCm, 1);
-    Serial.println(" cm");
+  if (reading.status == READING_FULL) {
+    Serial.println("Status: FULL");
     return;
   }
 
