@@ -86,6 +86,9 @@ constexpr float MIN_DISTANCE_CM = 25.0f;
 constexpr float FULL_DISTANCE_CM = 30.0f;
 constexpr float TANK_FULL_HEIGHT_CM =
   SENSOR_TO_BOTTOM_CM - FULL_DISTANCE_CM;
+constexpr float NEAR_FULL_DISTANCE_CM =
+  SENSOR_TO_BOTTOM_CM - (TANK_FULL_HEIGHT_CM * 0.90f);
+constexpr uint8_t FULL_NO_ECHO_CONFIRM_COUNT = 3;
 ```
 
 - `SENSOR_TO_BOTTOM_CM` is the measured distance from the front face of the installed transducer to the tank bottom.
@@ -93,7 +96,11 @@ constexpr float TANK_FULL_HEIGHT_CM =
 - `FULL_DISTANCE_CM` is the distance at which the firmware declares the tank full. It defaults to 30 cm, above the assumed 25 cm blind-zone boundary, so FULL is detected while the sensor should still be measuring.
 - `TANK_FULL_HEIGHT_CM` is calculated from the sensor-to-bottom distance minus the configured FULL distance.
 
-A valid measurement at or below `FULL_DISTANCE_CM` reports `FULL` and 100%. Other valid readings at 90–99% report `NEAR FULL`. No echo within the timeout reports `CHECK SENSOR`; the standard JSN-SR04T interface cannot determine whether no echo is caused by a disconnected probe, missing target reflection, wiring, or the blind zone. Set the FULL threshold comfortably above the actual blind zone so the system can detect FULL before echo readings stop. If no echo occurs before the configured FULL threshold, the firmware reports CHECK SENSOR rather than guessing.
+A valid measurement at or below `FULL_DISTANCE_CM` reports `FULL` and 100%. Other valid readings at 90–99% report `NEAR FULL`.
+
+If echoes stop after the last valid measurement was already in the near-full range (90% or higher), the firmware holds that last reading for two missed measurements and reports `FULL` on the third consecutive missed echo. If echoes stop before the tank was near full, it reports `CHECK SENSOR`.
+
+**Limitation:** The standard JSN-SR04T interface cannot distinguish a disconnected probe from a water surface entering its blind zone. A disconnection while the last valid reading was already near full can therefore also be interpreted as FULL. This fallback is a practical inference, not direct cable-continuity detection.
 
 ### LCD layout
 
