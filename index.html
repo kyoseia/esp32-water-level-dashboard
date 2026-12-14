@@ -135,7 +135,7 @@
     // field1 = water height in cm
     // field2 = sensor-to-water distance in cm
     // field3 = water level percentage (0-100)
-    // field4 = status code: 10 valid, 11 no echo, 12 too close
+    // field4 = status code: 10 normal, 11 check sensor, 12 full
     // Codes 10-12 distinguish this format from the old 0/1 probe-state entries.
     const CHANNEL_ID = "3567261";
     const READ_API_KEY = ""; // Leave blank when the channel is public.
@@ -187,9 +187,9 @@
 
     function renderHistory(feeds) {
       const points = feeds
-        .filter(feed => statusCode(feed) === 10)
+        .filter(feed => statusCode(feed) === 10 || statusCode(feed) === 12)
         .map(feed => {
-          const percent = numeric(feed.field3);
+          const percent = statusCode(feed) === 12 ? 100 : numeric(feed.field3);
           const date = new Date(feed.created_at);
           return { percent, date };
         })
@@ -307,24 +307,24 @@
           : "Unknown";
 
         if (status === 11) {
-          levelNumberEl.textContent = "—%";
-          levelCaptionEl.textContent = "Sensor did not receive an echo";
+          levelNumberEl.textContent = "—";
+          levelCaptionEl.textContent = "Check the sensor connection";
           waterHeightEl.textContent = "—";
           distanceEl.textContent = "—";
-          sensorStateEl.textContent = "NO ECHO";
+          sensorStateEl.textContent = "CHECK SENSOR";
           tankFillEl.style.height = "0%";
-          showMessage("Check the sensor, cable, power, and target surface. A missing echo is not treated as an empty tank.", "error");
+          showMessage("A reading is unavailable. Check the sensor power, wiring, and position.", "error");
           return;
         }
 
         if (status === 12) {
-          levelNumberEl.textContent = "NEAR FULL";
-          levelCaptionEl.textContent = "Water is inside the sensor's minimum range";
+          levelNumberEl.textContent = "FULL";
+          levelCaptionEl.textContent = "Tank has reached the full level";
           waterHeightEl.textContent = waterHeight === null ? "—" : formatCm(waterHeight);
-          distanceEl.textContent = distance === null ? "Too close" : formatCm(distance);
-          sensorStateEl.textContent = "TOO CLOSE";
+          distanceEl.textContent = distance === null ? "—" : formatCm(distance);
+          sensorStateEl.textContent = "FULL";
           tankFillEl.style.height = "100%";
-          showMessage("The water surface is closer than the sensor's configured minimum distance. The exact level cannot be measured reliably in this zone.", "warn");
+          showMessage("The tank is full.", "warn");
           return;
         }
 
