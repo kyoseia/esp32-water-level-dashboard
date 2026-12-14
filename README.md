@@ -91,7 +91,7 @@ constexpr float TANK_FULL_HEIGHT_CM =
 - `MIN_DISTANCE_CM` is the minimum distance configured for the exact JSN-SR04T revision and installation.
 - `TANK_FULL_HEIGHT_CM` is the water height from the tank bottom to the tank's chosen 100% full mark. The default assumes that mark is at the sensor's minimum measurable distance. Change it if your tank's full mark is lower.
 
-When the water surface is closer than `MIN_DISTANCE_CM`, the firmware reports `TOO CLOSE` rather than claiming an exact measurement. A missing echo is reported as a sensor error, not as an empty tank.
+When the water surface is closer than `MIN_DISTANCE_CM`, the firmware displays `FULL` and reports 100%. The configured full-height value is used because the exact water height cannot be measured inside this minimum-range zone. If a reading is unavailable, the display says `CHECK SENSOR`.
 
 ### Arduino IDE
 
@@ -113,9 +113,9 @@ The dashboard in `index.html` reads channel `3567261` and expects:
 | Field 1 | Water height (cm) | Calculated water height |
 | Field 2 | Sensor distance (cm) | Measured transducer-to-water distance |
 | Field 3 | Water level (%) | Calculated fill percentage, 0–100 |
-| Field 4 | Sensor status | 10 = valid, 11 = no echo, 12 = too close |
+| Field 4 | Sensor status | 10 = normal, 11 = check sensor, 12 = full |
 
-Set these field names in the channel settings for clarity. The field numbers and status codes must stay as shown because the dashboard uses them to interpret readings.
+Set these field names in the channel settings for clarity. The field numbers and status codes must stay as shown because the dashboard uses them to interpret readings. The numeric codes are for the data link; the LCD and dashboard show simpler labels such as `FULL` and `CHECK SENSOR`.
 
 The dashboard currently leaves `READ_API_KEY` blank, so channel `3567261` must be **public** for GitHub Pages to read it without a key. Do not put the Write API Key in `index.html`.
 
