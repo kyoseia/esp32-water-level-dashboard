@@ -140,7 +140,7 @@
     const CHANNEL_ID = "3567261";
     const READ_API_KEY = ""; // Leave blank when the channel is public.
     const REFRESH_INTERVAL_MS = 10000;
-    const HISTORY_RESULTS = 120;
+    const HISTORY_RESULTS = 100; // ThingSpeak does not cache feed reads of 100 entries or fewer.
     const OFFLINE_AFTER_SECONDS = 90;
 
     const statusEl = document.getElementById("device-status");
