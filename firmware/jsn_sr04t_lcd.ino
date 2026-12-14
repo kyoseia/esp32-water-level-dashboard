@@ -14,15 +14,12 @@ constexpr uint8_t ECHO_PIN = 34;
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Measure transducer face to tank bottom.
 constexpr float MIN_DISTANCE_CM = 25.0f;      // Estimated blind-zone boundary; verify by testing.
 constexpr float FULL_DISTANCE_CM = 30.0f;     // Declare FULL before reaching the blind zone.
-constexpr float NEAR_FULL_DISTANCE_CM = 45.0f; // About 90% full with default calibration.
 
 constexpr float TANK_FULL_HEIGHT_CM =
   SENSOR_TO_BOTTOM_CM - FULL_DISTANCE_CM;
 
 static_assert(FULL_DISTANCE_CM > MIN_DISTANCE_CM,
               "FULL_DISTANCE_CM must be greater than MIN_DISTANCE_CM.");
-static_assert(NEAR_FULL_DISTANCE_CM > FULL_DISTANCE_CM,
-              "NEAR_FULL_DISTANCE_CM must be greater than FULL_DISTANCE_CM.");
 constexpr float EMPTY_THRESHOLD_CM = 5.0f;
 constexpr unsigned long ECHO_TIMEOUT_US = 30000UL;
 constexpr unsigned long MEASUREMENT_INTERVAL_MS = 250UL;
@@ -112,7 +109,7 @@ WaterReading measureWaterLevel() {
   );
 
   if (reading.fillPercent < 0) reading.fillPercent = 0;
-  if (reading.fillPercent > 100) reading.fillPercent = 100;
+  if (reading.fillPercent > 99) reading.fillPercent = 99;
 
   return reading;
 }
@@ -137,7 +134,7 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: EMPTY");
   } else if (reading.fillPercent <= 20) {
     printLcdLine(1, "Status: LOW");
-  } else if (reading.distanceCm <= NEAR_FULL_DISTANCE_CM) {
+  } else if (reading.fillPercent >= 90) {
     printLcdLine(1, "Status: NEAR FULL");
   } else {
     printLcdLine(1, "Status: NORMAL");
