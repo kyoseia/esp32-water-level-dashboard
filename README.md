@@ -1,23 +1,40 @@
 # ESP32 Ultrasonic Water Tank Monitor
 
-This repository contains the GitHub Pages dashboard and the current local-test firmware for the ESP32 water-level monitor.
+This repository contains the ESP32 firmware and GitHub Pages dashboard for the JSN-SR04T water-level monitor.
 
 ## Current hardware
 
 - ESP32 DevKit V1 / ESP32-WROOM-32
 - JSN-SR04T waterproof ultrasonic transducer and control board
-- 20x4 character LCD with I2C backpack (address \`0x27\`)
+- 20x4 character LCD with I2C backpack (address `0x27`)
 - BSS138 bidirectional I2C level shifter
 - 1kΩ and 2kΩ resistors for the JSN-SR04T ECHO voltage divider
-- Optional CAT5e extension between the JSN-SR04T control board and the indoor ESP32
+- Optional wired CAT5e extension between the JSN-SR04T control board and the indoor ESP32
 
 The former four conductive probes, BC547 LED stages, and LED GPIO assignments are no longer part of the current design.
 
 ## Firmware
 
-Current sketch: \`firmware/jsn_sr04t_lcd.ino\`
+Two sketches are available:
 
-This sketch is a local hardware test. It reads the JSN-SR04T, calculates water height and fill percentage, and displays the results on the 20x4 LCD. **Wi-Fi and ThingSpeak upload code are intentionally not included yet.**
+| File | Purpose |
+|---|---|
+| `firmware/jsn_sr04t_lcd.ino` | Local sensor and LCD test; no Wi-Fi or ThingSpeak |
+| `firmware/jsn_sr04t_thingspeak.ino` | Main version; reads the sensor, updates the LCD, and uploads to ThingSpeak |
+
+Use `jsn_sr04t_thingspeak.ino` for the complete ESP32 → ThingSpeak → GitHub Pages setup.
+
+### Configure the cloud firmware
+
+Before uploading, open `firmware/jsn_sr04t_thingspeak.ino` and edit these three settings near the top:
+
+- `WIFI_SSID`: your home Wi-Fi network name.
+- `WIFI_PASSWORD`: your home Wi-Fi password.
+- `THINGSPEAK_WRITE_API_KEY`: the **Write API Key** for ThingSpeak channel `3567261`.
+
+Do not commit your real Wi-Fi password or ThingSpeak Write API Key to this public repository. Keep your configured copy locally.
+
+The ESP32 uses Wi-Fi for the Internet upload to ThingSpeak. The JSN-SR04T can remain physically wired to the indoor ESP32; the sensor-to-ESP32 connection does not depend on Wi-Fi.
 
 ### Pin map
 
@@ -45,7 +62,7 @@ This sketch is a local hardware test. It reads the JSN-SR04T, calculates water h
 
 The JSN-SR04T ECHO signal can be 5V. Do not connect it directly to the ESP32.
 
-\`\`\`text
+```text
 JSN-SR04T ECHO
       |
      1kΩ
@@ -55,23 +72,26 @@ JSN-SR04T ECHO
      2kΩ
       |
      GND
-\`\`\`
+```
 
 The junction between the two resistors connects to GPIO34. The 2kΩ resistor connects from that junction to GND. Keep this divider near the ESP32 end of a long cable.
 
 ### Tank calibration
 
-The sketch starts with:
+The cloud firmware starts with:
 
-\`\`\`cpp
+```cpp
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f;
-\`\`\`
+constexpr float MIN_DISTANCE_CM = 25.0f;
+constexpr float TANK_FULL_HEIGHT_CM =
+  SENSOR_TO_BOTTOM_CM - MIN_DISTANCE_CM;
+```
 
-This must be the measured distance from the front face of the installed ultrasonic transducer to the tank bottom. Do not assume the tank's advertised height is exactly the sensor-to-bottom distance.
+- `SENSOR_TO_BOTTOM_CM` is the measured distance from the front face of the installed transducer to the tank bottom.
+- `MIN_DISTANCE_CM` is the minimum distance configured for the exact JSN-SR04T revision and installation.
+- `TANK_FULL_HEIGHT_CM` is the water height from the tank bottom to the tank's chosen 100% full mark. The default assumes that mark is at the sensor's minimum measurable distance. Change it if your tank's full mark is lower.
 
-The sketch also starts with a 25cm minimum measurable distance. Confirm the minimum range for your exact JSN-SR04T revision and installation. When the water surface is closer than the configured minimum, the LCD reports \`TOO CLOSE / NEAR FULL\` rather than claiming an exact measurement.
-
-A missing echo is reported as a sensor error; it is not treated as an empty tank.
+When the water surface is closer than `MIN_DISTANCE_CM`, the firmware reports `TOO CLOSE` rather than claiming an exact measurement. A missing echo is reported as a sensor error, not as an empty tank.
 
 ### Arduino IDE
 
@@ -80,13 +100,13 @@ A missing echo is reported as a sensor error; it is not treated as an empty tank
 - Flash mode: DIO
 - Flash frequency: 40 MHz
 - Serial Monitor: 115200 baud
-- Libraries: \`Wire\` and a compatible \`LiquidCrystal_I2C\` library
+- Libraries: `Wire` and a compatible `LiquidCrystal_I2C` library (ESP32 Wi-Fi and HTTP libraries are included with the ESP32 Arduino core).
 
-The sketch uses GPIO21/22 for I2C and GPIO18/34 for the ultrasonic sensor.
+The cloud sketch takes measurements once per second and sends an update to ThingSpeak every 20 seconds. This stays above the 15-second minimum interval for free ThingSpeak channels.
 
-## Dashboard and ThingSpeak schema
+## ThingSpeak channel schema
 
-The dashboard in \`index.html\` is prepared for the ultrasonic data format below. It continues to use the existing water-level channel ID \`3567261\` and leaves the public-channel read API key blank.
+The dashboard in `index.html` reads channel `3567261` and expects:
 
 | ThingSpeak field | Name | Value |
 |---|---|---|
@@ -95,18 +115,20 @@ The dashboard in \`index.html\` is prepared for the ultrasonic data format below
 | Field 3 | Water level (%) | Calculated fill percentage, 0–100 |
 | Field 4 | Sensor status | 10 = valid, 11 = no echo, 12 = too close |
 
-Status codes 10–12 distinguish the ultrasonic format from the old four-probe 0/1 entries. The dashboard ignores old probe-format entries.
+Set these field names in the channel settings for clarity. The field numbers and status codes must stay as shown because the dashboard uses them to interpret readings.
 
-**Important:** The current firmware does not upload to ThingSpeak yet. Until Wi-Fi and ThingSpeak upload logic are added to the firmware and the channel fields are configured for this schema, the dashboard will show that it is waiting for ultrasonic-format readings.
+The dashboard currently leaves `READ_API_KEY` blank, so channel `3567261` must be **public** for GitHub Pages to read it without a key. Do not put the Write API Key in `index.html`.
 
-Do not put a ThingSpeak Write API Key in this public repository or in \`index.html\`. The eventual ESP32 firmware should keep the Write API Key locally or use a server-side service.
+## Data flow
+
+1. The ESP32 measures the JSN-SR04T and updates the 20x4 LCD.
+2. The ESP32 sends the latest values to ThingSpeak over HTTPS using the channel's Write API Key.
+3. The public GitHub Pages dashboard reads the channel using the ThingSpeak read API and refreshes every 10 seconds.
+
+GitHub Pages does not receive a direct connection from the ESP32. ThingSpeak is the cloud intermediary.
 
 ## GitHub Pages
 
-The existing workflow deploys the repository root to GitHub Pages whenever changes are pushed to \`main\`.
-
 Expected site URL:
 
-\`https://kyoseia.github.io/esp32-water-level-dashboard/\`
-
-After changing the ThingSpeak schema, ensure the channel is public or configure a read-only key in the dashboard. Never expose the channel Write API Key.
+`https://kyoseia.github.io/esp32-water-level-dashboard/`
