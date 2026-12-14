@@ -23,7 +23,6 @@ constexpr uint8_t ECHO_PIN = 34;
 
 // ---------- TANK CALIBRATION ----------
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Measure transducer face to tank bottom.
-constexpr int TANK_CAPACITY_L = 1000;
 constexpr float MIN_DISTANCE_CM = 25.0f;      // Estimated blind-zone boundary; verify by testing.
 constexpr float FULL_DISTANCE_CM = 30.0f;     // Declare FULL before reaching the blind zone.
 constexpr float TANK_FULL_HEIGHT_CM =
@@ -201,7 +200,7 @@ void displayReading(const WaterReading &reading) {
   if (reading.status == READING_SENSOR_ERROR) {
     printLcdLine(0, "Fill: --");
     printLcdLine(1, "Status: CHECK SENSOR");
-    printLcdLine(2, "Water: CHECK SENSOR");
+    printLcdLine(2, "Height: CHECK SENSOR");
     displayWiFiName();
     return;
   }
@@ -221,9 +220,8 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  const int waterLiters =
-    (reading.fillPercent * TANK_CAPACITY_L + 50) / 100;
-  snprintf(line, sizeof(line), "Water: %dL", waterLiters);
+  const float waterHeightMeters = reading.waterLevelCm / 100.0f;
+  snprintf(line, sizeof(line), "Height: %.2fm", waterHeightMeters);
   printLcdLine(2, line);
   displayWiFiName();
 }
@@ -432,7 +430,7 @@ void setup() {
 
   printLcdLine(0, "Fill: --");
   printLcdLine(1, "Status: STARTING");
-  printLcdLine(2, "Water: STARTING");
+  printLcdLine(2, "Height: STARTING");
   displayWiFiName();
 
   Serial.println();
