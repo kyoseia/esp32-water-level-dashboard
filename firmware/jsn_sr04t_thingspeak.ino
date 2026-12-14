@@ -3,6 +3,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <LiquidCrystal_I2C.h>
+#include <string.h>
 
 // ---------- USER SETTINGS ----------
 // Enter your home Wi-Fi details here. The ESP32 uses Wi-Fi only for cloud
@@ -348,6 +349,9 @@ void setup() {
   Serial.println("ESP32 JSN-SR04T + LCD + ThingSpeak");
   Serial.println("Target ThingSpeak channel: 3567261");
   Serial.println("Sensor link remains wired; Wi-Fi is used for cloud uploads.");
+  if (!thingSpeakKeyConfigured()) {
+    Serial.println("ThingSpeak Write API Key missing. Edit THINGSPEAK_WRITE_API_KEY.");
+  }
 
   startWiFi();
 }
