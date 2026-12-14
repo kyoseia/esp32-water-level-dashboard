@@ -17,6 +17,9 @@ constexpr float FULL_DISTANCE_CM = 30.0f;     // Declare FULL before reaching th
 
 constexpr float TANK_FULL_HEIGHT_CM =
   SENSOR_TO_BOTTOM_CM - FULL_DISTANCE_CM;
+constexpr float NEAR_FULL_DISTANCE_CM =
+  SENSOR_TO_BOTTOM_CM - (TANK_FULL_HEIGHT_CM * 0.90f);
+constexpr uint8_t FULL_NO_ECHO_CONFIRM_COUNT = 3;
 
 static_assert(FULL_DISTANCE_CM > MIN_DISTANCE_CM,
               "FULL_DISTANCE_CM must be greater than MIN_DISTANCE_CM.");
@@ -36,6 +39,9 @@ struct WaterReading {
   float waterLevelCm;
   int fillPercent;
 };
+
+float lastValidDistanceCm = -1.0f;
+uint8_t consecutiveNoEchoCount = 0;
 
 void printLcdLine(uint8_t row, const char *text) {
   lcd.setCursor(0, row);
@@ -75,19 +81,11 @@ float readDistanceCm() {
   return static_cast<float>(duration) / 58.0f;
 }
 
-WaterReading measureWaterLevel() {
-  WaterReading reading = { READING_SENSOR_ERROR, -1.0f, -1.0f, -1 };
+WaterReading calculateReadingFromDistance(float distance) {
+  WaterReading reading = {
+    READING_VALID, distance, -1.0f, -1
+  };
 
-  const float distance = readDistanceCm();
-
-  if (distance < 0.0f) {
-    return reading;
-  }
-
-  reading.distanceCm = distance;
-
-  // Declare FULL while the sensor can still return a valid measurement.
-  // A missing echo is handled separately as CHECK SENSOR.
   if (distance <= FULL_DISTANCE_CM) {
     reading.status = READING_FULL;
     reading.waterLevelCm = TANK_FULL_HEIGHT_CM;
@@ -95,7 +93,6 @@ WaterReading measureWaterLevel() {
     return reading;
   }
 
-  reading.status = READING_VALID;
   reading.waterLevelCm = SENSOR_TO_BOTTOM_CM - distance;
 
   if (reading.waterLevelCm < 0.0f) {
@@ -104,14 +101,48 @@ WaterReading measureWaterLevel() {
     reading.waterLevelCm = SENSOR_TO_BOTTOM_CM;
   }
 
-  reading.fillPercent = static_cast<int>(
-    (reading.waterLevelCm / TANK_FULL_HEIGHT_CM) * 100.0f + 0.5f
-  );
+  float percentage = 0.0f;
+  if (TANK_FULL_HEIGHT_CM > 0.0f) {
+    percentage = (reading.waterLevelCm / TANK_FULL_HEIGHT_CM) * 100.0f;
+  }
 
-  if (reading.fillPercent < 0) reading.fillPercent = 0;
-  if (reading.fillPercent > 99) reading.fillPercent = 99;
+  if (percentage < 0.0f) percentage = 0.0f;
+  if (percentage > 99.0f) percentage = 99.0f;
 
+  reading.fillPercent = static_cast<int>(percentage + 0.5f);
   return reading;
+}
+
+WaterReading measureWaterLevel() {
+  const float distance = readDistanceCm();
+
+  if (distance >= 0.0f) {
+    lastValidDistanceCm = distance;
+    consecutiveNoEchoCount = 0;
+    return calculateReadingFromDistance(distance);
+  }
+
+  // Only infer FULL after a valid reading already reached the near-full zone.
+  // Hold the last reading for two missed echoes, then declare FULL on the third.
+  if (lastValidDistanceCm >= 0.0f &&
+      lastValidDistanceCm <= NEAR_FULL_DISTANCE_CM) {
+    if (consecutiveNoEchoCount < FULL_NO_ECHO_CONFIRM_COUNT) {
+      consecutiveNoEchoCount++;
+    }
+
+    if (consecutiveNoEchoCount >= FULL_NO_ECHO_CONFIRM_COUNT) {
+      return {
+        READING_FULL,
+        lastValidDistanceCm,
+        TANK_FULL_HEIGHT_CM,
+        100
+      };
+    }
+
+    return calculateReadingFromDistance(lastValidDistanceCm);
+  }
+
+  return { READING_SENSOR_ERROR, -1.0f, -1.0f, -1 };
 }
 
 void displayReading(const WaterReading &reading) {
