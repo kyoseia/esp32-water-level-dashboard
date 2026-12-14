@@ -338,7 +338,9 @@
           percent >= 95 ? "Tank is nearly full" : "Current estimated fill level";
         waterHeightEl.textContent = formatCm(waterHeight);
         distanceEl.textContent = formatCm(distance);
-        sensorStateEl.textContent = "NORMAL";
+        const stateLabel = percent >= 90 ? "NEAR FULL" :
+          percent <= 3 ? "EMPTY" : percent <= 20 ? "LOW" : "NORMAL";
+        sensorStateEl.textContent = stateLabel;
         tankFillEl.style.height = percent + "%";
 
         if (!online) {
