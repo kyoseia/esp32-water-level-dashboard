@@ -23,13 +23,17 @@ constexpr uint8_t ECHO_PIN = 34;
 
 // ---------- TANK CALIBRATION ----------
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Measure transducer face to tank bottom.
-constexpr float MIN_DISTANCE_CM = 25.0f;      // Confirm for your JSN-SR04T revision.
+constexpr float MIN_DISTANCE_CM = 25.0f;      // Estimated blind-zone boundary; verify by testing.
+constexpr float FULL_DISTANCE_CM = 30.0f;     // Declare FULL before reaching the blind zone.
+constexpr float NEAR_FULL_DISTANCE_CM = 45.0f; // About 90% full with default calibration.
 
-// Default full level assumes the highest safe measurable water level is at
-// MIN_DISTANCE_CM from the sensor. Change this if your tank's marked FULL
-// level is lower than that.
 constexpr float TANK_FULL_HEIGHT_CM =
-  SENSOR_TO_BOTTOM_CM - MIN_DISTANCE_CM;
+  SENSOR_TO_BOTTOM_CM - FULL_DISTANCE_CM;
+
+static_assert(FULL_DISTANCE_CM > MIN_DISTANCE_CM,
+              "FULL_DISTANCE_CM must be greater than MIN_DISTANCE_CM.");
+static_assert(NEAR_FULL_DISTANCE_CM > FULL_DISTANCE_CM,
+              "NEAR_FULL_DISTANCE_CM must be greater than FULL_DISTANCE_CM.");
 
 constexpr float EMPTY_THRESHOLD_CM = 5.0f;
 
@@ -121,7 +125,9 @@ WaterReading measureWaterLevel() {
 
   reading.distanceCm = distance;
 
-  if (distance < MIN_DISTANCE_CM) {
+  // Declare FULL while the sensor can still return a valid measurement.
+  // A missing echo is handled separately as CHECK SENSOR.
+  if (distance <= FULL_DISTANCE_CM) {
     reading.status = READING_FULL;
     reading.waterLevelCm = TANK_FULL_HEIGHT_CM;
     reading.fillPercent = 100;
@@ -184,7 +190,7 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: EMPTY");
   } else if (reading.fillPercent <= 20) {
     printLcdLine(1, "Status: LOW");
-  } else if (reading.fillPercent >= 90) {
+  } else if (reading.distanceCm <= NEAR_FULL_DISTANCE_CM) {
     printLcdLine(1, "Status: NEAR FULL");
   } else {
     printLcdLine(1, "Status: NORMAL");
