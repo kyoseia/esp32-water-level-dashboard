@@ -45,8 +45,8 @@ const char *THINGSPEAK_UPDATE_URL = "https://api.thingspeak.com/update";
 
 enum ReadingStatus {
   READING_VALID,
-  READING_NO_ECHO,
-  READING_TOO_CLOSE
+  READING_SENSOR_ERROR,
+  READING_FULL
 };
 
 struct WaterReading {
@@ -57,7 +57,7 @@ struct WaterReading {
 };
 
 WaterReading currentReading = {
-  READING_NO_ECHO, -1.0f, -1.0f, -1
+  READING_SENSOR_ERROR, -1.0f, -1.0f, -1
 };
 
 bool hasReading = false;
@@ -110,7 +110,7 @@ float readDistanceCm() {
 
 WaterReading measureWaterLevel() {
   WaterReading reading = {
-    READING_NO_ECHO, -1.0f, -1.0f, -1
+    READING_SENSOR_ERROR, -1.0f, -1.0f, -1
   };
 
   const float distance = readDistanceCm();
@@ -122,7 +122,9 @@ WaterReading measureWaterLevel() {
   reading.distanceCm = distance;
 
   if (distance < MIN_DISTANCE_CM) {
-    reading.status = READING_TOO_CLOSE;
+    reading.status = READING_FULL;
+    reading.waterLevelCm = TANK_FULL_HEIGHT_CM;
+    reading.fillPercent = 100;
     return reading;
   }
 
@@ -153,17 +155,18 @@ void displayReading(const WaterReading &reading) {
 
   printLcdLine(0, "WATER TANK MONITOR");
 
-  if (reading.status == READING_NO_ECHO) {
-    printLcdLine(1, "Distance: NO ECHO");
-    printLcdLine(2, "Water level: --");
+  if (reading.status == READING_SENSOR_ERROR) {
+    printLcdLine(1, "Distance: --");
+    printLcdLine(2, "Water: --");
     printLcdLine(3, "Status: CHECK SENSOR");
     return;
   }
 
-  if (reading.status == READING_TOO_CLOSE) {
-    printLcdLine(1, "Distance: TOO CLOSE");
-    printLcdLine(2, "Water level: NEAR FULL");
-    printLcdLine(3, "Status: SENSOR LIMIT");
+  if (reading.status == READING_FULL) {
+    snprintf(line, sizeof(line), "Distance: %5.1f cm", reading.distanceCm);
+    printLcdLine(1, line);
+    printLcdLine(2, "Water: FULL");
+    printLcdLine(3, "Fill: 100% FULL");
     return;
   }
 
@@ -185,15 +188,13 @@ void displayReading(const WaterReading &reading) {
 }
 
 void printSerialReading(const WaterReading &reading) {
-  if (reading.status == READING_NO_ECHO) {
-    Serial.println("Sensor status: NO_ECHO");
+  if (reading.status == READING_SENSOR_ERROR) {
+    Serial.println("Status: CHECK SENSOR");
     return;
   }
 
-  if (reading.status == READING_TOO_CLOSE) {
-    Serial.print("Sensor status: TOO_CLOSE; distance: ");
-    Serial.print(reading.distanceCm, 1);
-    Serial.println(" cm");
+  if (reading.status == READING_FULL) {
+    Serial.println("Status: FULL");
     return;
   }
 
@@ -309,14 +310,16 @@ bool uploadToThingSpeak(const WaterReading &reading) {
   // field1 = water height (cm)
   // field2 = sensor-to-water distance (cm)
   // field3 = fill percentage (0-100)
-  // field4 = status: 10 valid, 11 no echo, 12 too close
+  // field4 = status: 10 normal, 11 check sensor, 12 full
   if (reading.status == READING_VALID) {
     payload += "&field1=" + String(reading.waterLevelCm, 1);
     payload += "&field2=" + String(reading.distanceCm, 1);
     payload += "&field3=" + String(reading.fillPercent);
     payload += "&field4=10";
-  } else if (reading.status == READING_TOO_CLOSE) {
+  } else if (reading.status == READING_FULL) {
+    payload += "&field1=" + String(reading.waterLevelCm, 1);
     payload += "&field2=" + String(reading.distanceCm, 1);
+    payload += "&field3=100";
     payload += "&field4=12";
   } else {
     payload += "&field4=11";
