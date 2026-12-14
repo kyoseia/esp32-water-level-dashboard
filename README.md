@@ -1,112 +1,112 @@
-# ESP32 Four-Level Water-Level Monitor
+# ESP32 Ultrasonic Water Tank Monitor
 
-This package contains:
+This repository contains the GitHub Pages dashboard and the current local-test firmware for the ESP32 water-level monitor.
 
-- `water_level_esp32/water_level_esp32.ino` — ESP32 firmware for four water probes, four BC547 LED stages, and ThingSpeak uploads.
-- `index.html` — a small public dashboard that reads the latest four probe states from ThingSpeak.
+## Current hardware
 
-## 1. Pin map used by the code
+- ESP32 DevKit V1 / ESP32-WROOM-32
+- JSN-SR04T waterproof ultrasonic transducer and control board
+- 20x4 character LCD with I2C backpack (address \`0x27\`)
+- BSS138 bidirectional I2C level shifter
+- 1kΩ and 2kΩ resistors for the JSN-SR04T ECHO voltage divider
+- Optional CAT5e extension between the JSN-SR04T control board and the indoor ESP32
 
-All sensor inputs are in the ESP32's ADC1 group, so they can be read while Wi-Fi is active.
+The former four conductive probes, BC547 LED stages, and LED GPIO assignments are no longer part of the current design.
 
-| Function | GPIO | Notes |
+## Firmware
+
+Current sketch: \`firmware/jsn_sr04t_lcd.ino\`
+
+This sketch is a local hardware test. It reads the JSN-SR04T, calculates water height and fill percentage, and displays the results on the 20x4 LCD. **Wi-Fi and ThingSpeak upload code are intentionally not included yet.**
+
+### Pin map
+
+| Function | ESP32 GPIO | Notes |
 |---|---:|---|
-| Lowest probe / Level 1 | GPIO34 | Input only; external pull-down required |
-| Level 2 probe | GPIO35 | Input only; external pull-down required |
-| Level 3 probe | GPIO32 | ADC1 input |
-| Highest probe / Level 4 | GPIO33 | ADC1 input |
-| Common probe excitation | GPIO25 | Briefly driven HIGH during each measurement |
-| LED 1 / BC547 Q1 base | GPIO19 | Through the existing 1k base resistor |
-| LED 2 / BC547 Q2 base | GPIO16 | Through the existing 1k base resistor |
-| LED 3 / BC547 Q3 base | GPIO21 | Through the existing 1k base resistor |
-| LED 4 / BC547 Q4 base | GPIO23 | Through the existing 1k base resistor |
+| JSN-SR04T TRIG | GPIO18 | Connect to the sensor control board TRIG pin |
+| JSN-SR04T ECHO | GPIO34 | Must pass through the 1kΩ/2kΩ voltage divider |
+| LCD SDA | GPIO21 | Through BSS138 low-voltage channel 1 |
+| LCD SCL | GPIO22 | Through BSS138 low-voltage channel 2 |
 
-**The code assumes this pin map. Reconnect the wires to match it.** The latest schematic shows GPIO23 for the top LED stage; make sure the lowest LED's base resistor is connected to GPIO19, not VIN. Never use VIN as a GPIO signal.
+### Power and signal wiring
 
-## 2. Water-probe wiring
+- JSN-SR04T VCC: regulated 5V.
+- JSN-SR04T GND: common GND.
+- LCD backpack VCC: 5V.
+- LCD backpack GND: common GND.
+- BSS138 LV: ESP32 3V3.
+- BSS138 HV: 5V.
+- BSS138 GND: common GND.
+- ESP32 GPIO21 -> BSS138 LV1; BSS138 HV1 -> LCD SDA.
+- ESP32 GPIO22 -> BSS138 LV2; BSS138 HV2 -> LCD SCL.
+- All grounds must be common.
 
-- Connect the common electrode to GPIO25 (not directly to 3V3) when using the pulsed-excitation code.
-- Connect each level electrode to its corresponding sensor GPIO in the table.
-- Keep one external pull-down resistor from each sensor GPIO to GND. The supplied code's starting thresholds assume the 10k pull-down resistors shown in the schematic.
-- Tie ESP32 GND and the external 5V LED supply negative together.
-- Do not connect external 5V to any ESP32 GPIO or to the 3V3 pin.
+### ECHO voltage divider
 
-Pulsing the common electrode reduces the time DC is applied to the water; it does not eliminate electrode corrosion completely. Use corrosion-resistant probes and check them periodically.
+The JSN-SR04T ECHO signal can be 5V. Do not connect it directly to the ESP32.
 
-## 3. LED/transistor wiring
+\`\`\`text
+JSN-SR04T ECHO
+      |
+     1kΩ
+      |
+      +---------- GPIO34
+      |
+     2kΩ
+      |
+     GND
+\`\`\`
 
-For each BC547 stage:
+The junction between the two resistors connects to GPIO34. The 2kΩ resistor connects from that junction to GND. Keep this divider near the ESP32 end of a long cable.
 
-- ESP32 LED GPIO -> 1k base resistor -> BC547 base.
-- BC547 emitter -> common GND.
-- 5V LED supply -> LED and its 1k series resistor -> BC547 collector (keep the LED polarity correct).
-- The four collector branches remain separate; do not join a collector directly to GND.
+### Tank calibration
 
-The external 5V supply is for the LED load. The ESP32 can be powered by USB during programming. Avoid feeding VIN from an external 5V supply at the same time as USB unless the exact board's power-path design explicitly supports it.
+The sketch starts with:
 
-## 4. Sensor threshold tuning
+\`\`\`cpp
+constexpr float SENSOR_TO_BOTTOM_CM = 180.0f;
+\`\`\`
 
-The sketch begins with:
+This must be the measured distance from the front face of the installed ultrasonic transducer to the tank bottom. Do not assume the tank's advertised height is exactly the sensor-to-bottom distance.
 
-- Wet threshold: 500 mV.
-- Dry threshold: 350 mV.
-- Eight averaged ADC readings per probe.
-- A 15 ms probe excitation pulse every 500 ms.
+The sketch also starts with a 25cm minimum measurable distance. Confirm the minimum range for your exact JSN-SR04T revision and installation. When the water surface is closer than the configured minimum, the LCD reports \`TOO CLOSE / NEAR FULL\` rather than claiming an exact measurement.
 
-Open Serial Monitor at 115200 baud and observe `Probe mV (L1 L2 L3 L4)` with the probes dry and then submerged. If wet values do not cross 500 mV, reduce `PROBE_ON_MV` in small steps. If dry values falsely trigger, increase it. Keep `PROBE_OFF_MV` lower than `PROBE_ON_MV` to preserve hysteresis.
+A missing echo is reported as a sensor error; it is not treated as an empty tank.
 
-These are starting thresholds, not a universal calibration; water conductivity, probe material, distance, and the actual resistor values affect the readings.
+### Arduino IDE
 
-## 5. Create a separate ThingSpeak channel
-
-Create a new channel named `ESP32 Water Level Detection` and enable these four fields:
-
-1. `Level 1 Probe (0/1)` — lowest probe.
-2. `Level 2 Probe (0/1)`.
-3. `Level 3 Probe (0/1)`.
-4. `Level 4 Probe (0/1)` — highest probe.
-
-Make the channel **public** if the GitHub Pages dashboard should read it without a Read API Key. Copy the channel's **Write API Key** into `THINGSPEAK_WRITE_API_KEY` in `water_level_esp32/water_level_esp32.ino`. Do not place the Write API Key in `index.html` or commit it to GitHub.
-
-The sketch uploads the four raw probe states every 20 seconds. ThingSpeak's free license currently permits a 15-second minimum update interval, so 20 seconds is within that limit. A free license currently supports up to four channels and 3 million messages per year; the existing diagnostics channel plus this new water-level channel fit within the channel limit if no other channels are in use.
-
-## 6. Configure the dashboard
-
-In `index.html`, set:
-
-```js
-const CHANNEL_ID = "YOUR_NEW_WATER_LEVEL_CHANNEL_ID";
-```
-
-Leave `READ_API_KEY` empty if the channel is public. The website only reads the latest entry and shows:
-
-- Current level (0–4).
-- Four individual probe states (wet/dry).
-- Device online/offline based on whether the latest upload is within 90 seconds.
-- Last ThingSpeak update time.
-
-The dashboard intentionally has no large graphs or extra panels; it is designed for four-level detection only.
-
-## 7. Arduino IDE settings
-
-- Board: `ESP32 Dev Module`
-- Port: your ESP32 CP210x COM port (COM4 in the current setup, if it remains assigned)
+- Board: ESP32 Dev Module
 - Upload speed: 115200
 - Flash mode: DIO
-- Flash frequency: 40 MHz (the setting that worked on this board)
+- Flash frequency: 40 MHz
 - Serial Monitor: 115200 baud
+- Libraries: \`Wire\` and a compatible \`LiquidCrystal_I2C\` library
 
-The sketch uses the ESP32 Arduino core libraries `WiFi`, `WiFiClientSecure`, and `HTTPClient`; no separate Arduino library installation is required.
+The sketch uses GPIO21/22 for I2C and GPIO18/34 for the ultrasonic sensor.
 
-The sketch uses `WiFiClientSecure::setInsecure()` to simplify this first HTTPS prototype. HTTPS encrypts the request, but the ESP32 does not verify the server certificate in this mode. Add certificate validation before treating the system as a security-hardened deployment.
+## Dashboard and ThingSpeak schema
 
-## 8. Publish with GitHub Pages
+The dashboard in \`index.html\` is prepared for the ultrasonic data format below. It continues to use the existing water-level channel ID \`3567261\` and leaves the public-channel read API key blank.
 
-1. Create a **public** repository named `esp32-water-level-dashboard` under your GitHub account.
-2. Upload only `index.html` (do not upload the `.ino` file containing your Wi-Fi password and ThingSpeak Write API Key).
-3. In the repository, open **Settings → Pages**.
-4. Under Build and deployment, choose **Deploy from a branch**.
-5. Select branch `main` and folder `/(root)`, then Save.
-6. Wait for the Pages deployment to finish. The expected site URL for GitHub user `kyoseia` is `https://kyoseia.github.io/esp32-water-level-dashboard/`.
+| ThingSpeak field | Name | Value |
+|---|---|---|
+| Field 1 | Water height (cm) | Calculated water height |
+| Field 2 | Sensor distance (cm) | Measured transducer-to-water distance |
+| Field 3 | Water level (%) | Calculated fill percentage, 0–100 |
+| Field 4 | Sensor status | 10 = valid, 11 = no echo, 12 = too close |
 
-If the GitHub username or repository name differs, the URL will differ too.
+Status codes 10–12 distinguish the ultrasonic format from the old four-probe 0/1 entries. The dashboard ignores old probe-format entries.
+
+**Important:** The current firmware does not upload to ThingSpeak yet. Until Wi-Fi and ThingSpeak upload logic are added to the firmware and the channel fields are configured for this schema, the dashboard will show that it is waiting for ultrasonic-format readings.
+
+Do not put a ThingSpeak Write API Key in this public repository or in \`index.html\`. The eventual ESP32 firmware should keep the Write API Key locally or use a server-side service.
+
+## GitHub Pages
+
+The existing workflow deploys the repository root to GitHub Pages whenever changes are pushed to \`main\`.
+
+Expected site URL:
+
+\`https://kyoseia.github.io/esp32-water-level-dashboard/\`
+
+After changing the ThingSpeak schema, ensure the channel is public or configure a read-only key in the dashboard. Never expose the channel Write API Key.
