@@ -93,6 +93,19 @@ constexpr float TANK_FULL_HEIGHT_CM =
 
 When the water surface is closer than `MIN_DISTANCE_CM`, the firmware displays `FULL` and reports 100%. The configured full-height value is used because the exact water height cannot be measured inside this minimum-range zone. If a reading is unavailable, the display says `CHECK SENSOR`.
 
+### LCD layout
+
+The 20x4 LCD uses these four rows:
+
+| LCD row | Display |
+|---|---|
+| 1 | `Fill: 75%` |
+| 2 | `Status: NORMAL` |
+| 3 | `Sensor: 1.16m` |
+| 4 | `WiFi: <network name>` |
+
+Status labels are `FULL`, `NEAR FULL`, `NORMAL`, `LOW`, `EMPTY`, and `CHECK SENSOR`. The sensor row shows the calculated water height in meters, or `Sensor: CHECK SENSOR` when no reading is available. The cloud firmware limits the Wi-Fi name to the remaining LCD width (14 characters after `WiFi: `); the local-only test sketch displays `WiFi: DISABLED`.
+
 ### Arduino IDE
 
 - Board: ESP32 Dev Module
