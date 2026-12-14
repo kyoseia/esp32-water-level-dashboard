@@ -84,7 +84,6 @@ The cloud firmware starts with:
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f;
 constexpr float MIN_DISTANCE_CM = 25.0f;
 constexpr float FULL_DISTANCE_CM = 30.0f;
-constexpr float NEAR_FULL_DISTANCE_CM = 45.0f;
 constexpr float TANK_FULL_HEIGHT_CM =
   SENSOR_TO_BOTTOM_CM - FULL_DISTANCE_CM;
 ```
@@ -92,10 +91,9 @@ constexpr float TANK_FULL_HEIGHT_CM =
 - `SENSOR_TO_BOTTOM_CM` is the measured distance from the front face of the installed transducer to the tank bottom.
 - `MIN_DISTANCE_CM` is the estimated minimum reliable distance for your JSN-SR04T revision. Verify it with your actual module.
 - `FULL_DISTANCE_CM` is the distance at which the firmware declares the tank full. It defaults to 30 cm, above the assumed 25 cm blind-zone boundary, so FULL is detected while the sensor should still be measuring.
-- `NEAR_FULL_DISTANCE_CM` is the near-full boundary. It defaults to 45 cm, approximately 90% fill with the default 180 cm sensor-to-bottom calibration.
 - `TANK_FULL_HEIGHT_CM` is calculated from the sensor-to-bottom distance minus the configured FULL distance.
 
-A valid measurement at or below `FULL_DISTANCE_CM` reports `FULL` and 100%. A valid measurement above that distance and at or below `NEAR_FULL_DISTANCE_CM` reports `NEAR FULL`. No echo within the timeout reports `CHECK SENSOR`; the standard JSN-SR04T interface cannot determine whether no echo is caused by a disconnected probe, missing target reflection, wiring, or the blind zone. Set the FULL threshold comfortably above the actual blind zone so the system can detect FULL before echo readings stop. If no echo occurs before the configured FULL threshold, the firmware reports CHECK SENSOR rather than guessing.
+A valid measurement at or below `FULL_DISTANCE_CM` reports `FULL` and 100%. Other valid readings at 90–99% report `NEAR FULL`. No echo within the timeout reports `CHECK SENSOR`; the standard JSN-SR04T interface cannot determine whether no echo is caused by a disconnected probe, missing target reflection, wiring, or the blind zone. Set the FULL threshold comfortably above the actual blind zone so the system can detect FULL before echo readings stop. If no echo occurs before the configured FULL threshold, the firmware reports CHECK SENSOR rather than guessing.
 
 ### LCD layout
 
