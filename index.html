@@ -355,33 +355,67 @@
         return;
       }
 
+      const rangeMs = manilaMidnightUtc(endDate) + 86400000 -
+        manilaMidnightUtc(startDate);
+      const dayCount = Math.round(rangeMs / 86400000);
+      if (dayCount > 31) {
+        historyPeriodEl.textContent =
+          "Choose 31 days or fewer at a time. This keeps historical requests manageable.";
+        return;
+      }
+
       historyLoadInProgress = true;
       historyLoadButton.disabled = true;
       historyPeriodEl.textContent = "Loading selected dates…";
 
       try {
-        const rangeMs = manilaMidnightUtc(endDate) + 86400000 -
-          manilaMidnightUtc(startDate);
         const timescale = chooseHistoryTimescale(rangeMs);
-        const params = new URLSearchParams({
-          start: startDate + " 00:00:00",
-          end: endDate + " 23:59:59",
-          timezone: "Asia/Manila",
-          results: "8000"
-        });
-        if (READ_API_KEY) params.set("api_key", READ_API_KEY);
-        // ThingSpeak supports time-scale buckets for long ranges. This samples
-        // the first stored value in each bucket instead of averaging statuses.
-        if (timescale) params.set("timescale", timescale);
+        const [year, month, day] = startDate.split("-").map(Number);
+        const firstDayUtc = Date.UTC(year, month - 1, day);
+        const dates = Array.from({ length: dayCount }, (_, index) =>
+          new Date(firstDayUtc + index * 86400000).toISOString().slice(0, 10)
+        );
+        const allFeeds = [];
 
-        const url = "https://api.thingspeak.com/channels/" + CHANNEL_ID +
-          "/feeds.json?" + params.toString();
-        const response = await fetch(url, { cache: "no-store" });
-        if (!response.ok) throw new Error("ThingSpeak returned HTTP " + response.status);
+        // Request one calendar day at a time. Each day normally contains about
+        // 4,320 entries at the ESP32's 20-second upload interval, below the
+        // ThingSpeak 8,000-entry response limit.
+        async function fetchHistoryDay(date) {
+          const params = new URLSearchParams({
+            start: date + " 00:00:00",
+            end: date + " 23:59:59",
+            timezone: "Asia/Manila",
+            results: "8000"
+          });
+          if (READ_API_KEY) params.set("api_key", READ_API_KEY);
+          // For multi-day ranges, reduce each day's points using ThingSpeak's
+          // timescale option. Each daily request remains within the 8,000 cap.
+          if (timescale) params.set("timescale", timescale);
 
-        const data = await response.json();
-        const feeds = Array.isArray(data.feeds) ? data.feeds : [];
-        renderHistory(feeds, startDate, endDate, timescale);
+          const url = "https://api.thingspeak.com/channels/" + CHANNEL_ID +
+            "/feeds.json?" + params.toString();
+          const response = await fetch(url, { cache: "no-store" });
+          if (!response.ok) {
+            throw new Error("ThingSpeak returned HTTP " + response.status + " for " + date);
+          }
+          const data = await response.json();
+          return Array.isArray(data.feeds) ? data.feeds : [];
+        }
+
+        // Keep concurrency modest when the user selects multiple days.
+        for (let offset = 0; offset < dates.length; offset += 5) {
+          const batch = dates.slice(offset, offset + 5);
+          const batchFeeds = await Promise.all(batch.map(fetchHistoryDay));
+          allFeeds.push(...batchFeeds.flat());
+          historyPeriodEl.textContent =
+            "Loading selected dates… (" + Math.min(offset + batch.length, dayCount) +
+            " of " + dayCount + " days)";
+        }
+
+        allFeeds.sort((a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+        renderHistory(allFeeds, startDate, endDate, timescale);
       } catch (error) {
         historyPeriodEl.textContent = "Could not load the selected graph: " + error.message;
       } finally {
