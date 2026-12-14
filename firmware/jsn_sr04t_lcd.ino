@@ -12,6 +12,7 @@ constexpr uint8_t TRIG_PIN = 18;
 constexpr uint8_t ECHO_PIN = 34;
 
 constexpr float SENSOR_TO_BOTTOM_CM = 180.0f; // Measure transducer face to tank bottom.
+constexpr int TANK_CAPACITY_L = 1000;
 constexpr float MIN_DISTANCE_CM = 25.0f;      // Estimated blind-zone boundary; verify by testing.
 constexpr float FULL_DISTANCE_CM = 30.0f;     // Declare FULL before reaching the blind zone.
 
@@ -151,7 +152,7 @@ void displayReading(const WaterReading &reading) {
   if (reading.status == READING_SENSOR_ERROR) {
     printLcdLine(0, "Fill: --");
     printLcdLine(1, "Status: CHECK SENSOR");
-    printLcdLine(2, "Sensor: CHECK SENSOR");
+    printLcdLine(2, "Water: CHECK SENSOR");
     printLcdLine(3, "WiFi: DISABLED");
     return;
   }
@@ -171,8 +172,9 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  snprintf(line, sizeof(line), "Sensor: %.2fm",
-           reading.waterLevelCm / 100.0f);
+  const int waterLiters =
+    (reading.fillPercent * TANK_CAPACITY_L + 50) / 100;
+  snprintf(line, sizeof(line), "Water: %dL", waterLiters);
   printLcdLine(2, line);
   printLcdLine(3, "WiFi: DISABLED");
 }
@@ -212,7 +214,7 @@ void setup() {
 
   printLcdLine(0, "Fill: --");
   printLcdLine(1, "Status: STARTING");
-  printLcdLine(2, "Sensor: STARTING");
+  printLcdLine(2, "Water: STARTING");
   printLcdLine(3, "WiFi: DISABLED");
   delay(1200);
 
