@@ -331,17 +331,6 @@
       return Date.UTC(year, month - 1, day) - (8 * 60 * 60 * 1000);
     }
 
-    function chooseHistoryTimescale(rangeMs) {
-      const estimatedRawEntries = rangeMs / 20000;
-      if (estimatedRawEntries <= 8000) return null;
-
-      const intervals = [10, 15, 20, 30, 60, 240, 720, 1440];
-      for (const minutes of intervals) {
-        if (rangeMs / (minutes * 60 * 1000) <= 8000) return String(minutes);
-      }
-      return "daily";
-    }
-
     async function loadHistory() {
       if (historyLoadInProgress) return;
       const startDate = historyStartEl.value;
@@ -375,7 +364,6 @@
       historyPeriodEl.textContent = "Loading selected dates…";
 
       try {
-        const timescale = chooseHistoryTimescale(rangeMs);
         const [year, month, day] = startDate.split("-").map(Number);
         const firstDayUtc = Date.UTC(year, month - 1, day);
         const dates = Array.from({ length: dayCount }, (_, index) =>
@@ -394,9 +382,8 @@
             results: "8000"
           });
           if (READ_API_KEY) params.set("api_key", READ_API_KEY);
-          // For multi-day ranges, reduce each day's points using ThingSpeak's
-          // timescale option. Each daily request remains within the 8,000 cap.
-          if (timescale) params.set("timescale", timescale);
+          // Do not combine results with timescale: retrieve the raw readings
+          // for each day, then reduce the plotted points locally if needed.
 
           const url = "https://api.thingspeak.com/channels/" + CHANNEL_ID +
             "/feeds.json?" + params.toString();
@@ -421,7 +408,7 @@
         allFeeds.sort((a, b) =>
           new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
-        renderHistory(allFeeds, startDate, endDate, timescale);
+        renderHistory(allFeeds, startDate, endDate, null);
       } catch (error) {
         historyPeriodEl.textContent = "Could not load the selected graph: " + error.message;
       } finally {
