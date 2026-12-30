@@ -176,6 +176,7 @@
     const historyPeriodEl = document.getElementById("history-period");
 
     let levelChart = null;
+    let historyPoints = [];
     let refreshInProgress = false;
     let historyLoadInProgress = false;
 
@@ -220,6 +221,10 @@
         .filter(point => point.percent !== null && point.percent >= 0 &&
           point.percent <= 100 && Number.isFinite(point.date.getTime()));
 
+      // Keep the tooltip's timestamp data synchronized whenever another
+      // historical date range is loaded into the existing chart.
+      historyPoints = points;
+
       const spansMultipleDays = startDate !== endDate;
       const labels = points.map(point => {
         const options = spansMultipleDays
@@ -261,7 +266,8 @@
                 callbacks: {
                   title: items => {
                     if (!items.length) return "";
-                    const point = points[items[0].dataIndex];
+                    const point = historyPoints[items[0].dataIndex];
+                    if (!point) return items[0].label || "";
                     return new Intl.DateTimeFormat("en-PH", {
                       timeZone: "Asia/Manila",
                       dateStyle: "medium",
