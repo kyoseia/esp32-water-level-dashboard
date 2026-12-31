@@ -357,7 +357,7 @@
     }
 
     function formatWaterHeight(value) {
-      return value === null ? "—" : Math.round(value).toString();
+      return value === null ? "—" : value.toFixed(1);
     }
 
     function renderHistory(feeds, startDate, endDate, timescale, fromMinute, toMinute) {
