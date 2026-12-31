@@ -131,15 +131,15 @@
         <label for="history-end">To
           <input id="history-end" type="date" required>
         </label>
-        <label for="history-from-time">From time (AM/PM)
-          <input id="history-from-time" type="text" inputmode="text" placeholder="e.g. 8:00 AM" autocomplete="off">
+        <label for="history-from-time">From time
+          <input id="history-from-time" type="time" step="60">
         </label>
-        <label for="history-to-time">To time (AM/PM)
-          <input id="history-to-time" type="text" inputmode="text" placeholder="e.g. 5:00 PM" autocomplete="off">
+        <label for="history-to-time">To time
+          <input id="history-to-time" type="time" step="60">
         </label>
         <button id="history-load" type="button">Load graph</button>
       </div>
-      <p class="history-period">Times use Philippines time. Leave both time fields blank to show the full day.</p>
+      <p class="history-period">Times use Philippines time. Choose from the clock pickers, or leave both blank to show the full day.</p>
       <p id="history-period" class="history-period" aria-live="polite">Loading selected dates…</p>
       <div class="chart-wrap">
         <canvas id="level-history" aria-label="Water level percentage over time" role="img"></canvas>
@@ -363,16 +363,11 @@
       return Date.UTC(year, month - 1, day) - (8 * 60 * 60 * 1000);
     }
 
-    function parseAmPmTime(value) {
-      const trimmed = value.trim();
-      if (!trimmed) return null;
-      const match = trimmed.match(/^(\d{1,2})(?::([0-5]\d))?\s*(AM|PM)$/i);
+    function parseTimeInput(value) {
+      if (!value) return null;
+      const match = value.match(/^(\d{2}):([0-5]\d)$/);
       if (!match) return NaN;
-      const hour = Number(match[1]);
-      if (hour < 1 || hour > 12) return NaN;
-      const minute = Number(match[2] || "0");
-      const hour24 = (hour % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
-      return hour24 * 60 + minute;
+      return Number(match[1]) * 60 + Number(match[2]);
     }
 
     function formatMinuteAmPm(totalMinutes) {
@@ -402,10 +397,10 @@
         return;
       }
 
-      const fromMinute = parseAmPmTime(historyFromTimeEl.value);
-      const toMinute = parseAmPmTime(historyToTimeEl.value);
+      const fromMinute = parseTimeInput(historyFromTimeEl.value);
+      const toMinute = parseTimeInput(historyToTimeEl.value);
       if (Number.isNaN(fromMinute) || Number.isNaN(toMinute)) {
-        historyPeriodEl.textContent = "Enter times like 8:00 AM or 5:30 PM, or leave them blank.";
+        historyPeriodEl.textContent = "Choose valid start and end times, or leave both blank.";
         return;
       }
 
