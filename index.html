@@ -131,16 +131,42 @@
     .meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: .82rem; margin-top: 18px; }
     footer { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 22px; }
     @media (max-width: 560px) {
-      main { padding-top: 26px; }
-      .overview { grid-template-columns: 1fr 100px; gap: 8px; padding: 18px; }
-      .tank { width: 82px; height: 145px; }
+      main { width: calc(100% - 20px); padding-top: 20px; }
+      header { gap: 8px; margin-bottom: 16px; }
+      h1 { font-size: 1.35rem; }
+      .sub { font-size: .8rem; }
+      .pill { gap: 6px; padding: 7px 9px; font-size: .72rem; }
+      .overview { grid-template-columns: minmax(0, 1fr) 82px; gap: 8px; padding: 16px; }
+      .tank { width: 72px; height: 132px; }
       .metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
-      .metric { padding: 14px; }
+      .metric { padding: 12px; }
       .metrics .metric:last-child { grid-column: 1 / -1; }
-      .card { padding: 18px; }
-      .chart-wrap { height: 205px; }
-      .history-controls { grid-template-columns: 1fr 1fr; }
-      .history-controls button { grid-column: 1 / -1; }
+      .card { padding: 14px; border-radius: 15px; }
+      .history-card { padding: 14px 12px 12px; }
+      .history-heading { align-items: flex-start; margin-bottom: 10px; }
+      .history-heading h2 { font-size: .98rem; }
+      .history-heading span { font-size: .7rem; }
+      .history-controls {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 9px;
+        margin-top: 12px;
+      }
+      .history-controls > label, .history-time-field { min-width: 0; }
+      .history-controls label, .history-time-field label { font-size: .72rem; }
+      .history-controls input, .history-controls button { height: 43px; padding-left: 8px; padding-right: 8px; font-size: .84rem; }
+      .history-controls button { grid-column: auto; }
+      .history-controls #history-load { grid-column: 1 / -1; width: 100%; }
+      .history-period { font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; }
+      .chart-wrap { height: 260px; margin: 0 -2px; width: calc(100% + 4px); }
+    }
+    @media (max-width: 380px) {
+      main { width: calc(100% - 16px); }
+      .overview { grid-template-columns: minmax(0, 1fr) 68px; padding: 13px; }
+      .tank { width: 62px; height: 118px; }
+      .level-number { font-size: 2.55rem; }
+      .history-card { padding-left: 10px; padding-right: 10px; }
+      .history-controls { column-gap: 7px; }
+      .chart-wrap { height: 245px; }
     }
   </style>
 </head>
@@ -370,6 +396,11 @@
       });
       const values = filteredPoints.map(point => point.percent);
       const canvas = document.getElementById("level-history");
+      const compactChart = window.innerWidth <= 560;
+      const pointRadius = filteredPoints.length > 1000 ? 0
+        : filteredPoints.length > 250 ? (compactChart ? 1.25 : 1.1)
+        : (compactChart ? 2.6 : 1.8);
+      const pointHoverRadius = compactChart ? 6 : 4;
 
       if (!levelChart) {
         levelChart = new Chart(canvas, {
@@ -383,8 +414,12 @@
               backgroundColor: "rgba(22,119,210,.12)",
               fill: true,
               borderWidth: 2,
-              pointRadius: filteredPoints.length > 500 ? 0 : 1.5,
-              pointHoverRadius: 4,
+              pointRadius,
+              pointHoverRadius,
+              pointHitRadius: compactChart ? 10 : 6,
+              pointBackgroundColor: "#1677d2",
+              pointBorderColor: compactChart ? "#fff" : "#1677d2",
+              pointBorderWidth: compactChart ? 1 : 0,
               tension: .2
             }]
           },
@@ -415,12 +450,43 @@
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { maxTicksLimit: 6, maxRotation: 0, color: "#667085" }
+                ticks: {
+                  autoSkip: true,
+                  maxTicksLimit: compactChart ? 4 : 6,
+                  maxRotation: 0,
+                  minRotation: 0,
+                  padding: compactChart ? 9 : 6,
+                  color: "#667085",
+                  font: { size: compactChart ? 9 : 11 },
+                  callback: (value, index) => {
+                    const point = filteredPoints[index];
+                    if (!compactChart || !point) return labels[index] || "";
+                    const timeLabel = new Intl.DateTimeFormat("en-PH", {
+                      timeZone: "Asia/Manila",
+                      hour: "numeric",
+                      minute: "2-digit",
+                      hour12: true
+                    }).format(point.date).replace(" AM", "a").replace(" PM", "p");
+                    if (!spansMultipleDays) return timeLabel;
+                    const dateLabel = new Intl.DateTimeFormat("en-PH", {
+                      timeZone: "Asia/Manila",
+                      month: "short",
+                      day: "numeric"
+                    }).format(point.date);
+                    return [dateLabel, timeLabel];
+                  }
+                }
               },
               y: {
                 min: 0,
                 max: 100,
-                ticks: { stepSize: 20, color: "#667085", callback: value => value + "%" },
+                ticks: {
+                  stepSize: 20,
+                  color: "#667085",
+                  padding: compactChart ? 6 : 3,
+                  font: { size: compactChart ? 9 : 11 },
+                  callback: value => value + "%"
+                },
                 grid: { color: "#edf1f5" }
               }
             }
@@ -429,7 +495,9 @@
       } else {
         levelChart.data.labels = labels;
         levelChart.data.datasets[0].data = values;
-        levelChart.data.datasets[0].pointRadius = filteredPoints.length > 500 ? 0 : 1.5;
+        levelChart.data.datasets[0].pointRadius = pointRadius;
+        levelChart.data.datasets[0].pointHoverRadius = pointHoverRadius;
+        levelChart.data.datasets[0].pointHitRadius = compactChart ? 10 : 6;
         levelChart.update("none");
       }
 
@@ -849,10 +917,10 @@
 
     const now = new Date();
     const nowAtMinute = new Date(now.getTime() - now.getSeconds() * 1000 - now.getMilliseconds());
-    const twoHoursAgo = new Date(nowAtMinute.getTime() - 2 * 60 * 60 * 1000);
+    const oneHourAgo = new Date(nowAtMinute.getTime() - 1 * 60 * 60 * 1000);
     const today = manilaDateString(now);
-    const recentStartDate = manilaDateString(twoHoursAgo);
-    const recentStartTime = timePartsInManila(twoHoursAgo);
+    const recentStartDate = manilaDateString(oneHourAgo);
+    const recentStartTime = timePartsInManila(oneHourAgo);
     const recentEndTime = timePartsInManila(nowAtMinute);
 
     historyStartEl.value = recentStartDate;
