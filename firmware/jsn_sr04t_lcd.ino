@@ -174,7 +174,7 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  snprintf(line, sizeof(line), "Height: %.0fcm",
+  snprintf(line, sizeof(line), "Height: %.1fcm",
            reading.waterLevelCm);
   printLcdLine(2, line);
   printLcdLine(3, "WiFi: DISABLED");
@@ -188,7 +188,7 @@ void printSerialReading(const WaterReading &reading) {
   Serial.print("Distance: ");
   Serial.print(reading.distanceCm, 1);
   Serial.print(" cm | Water level: ");
-  Serial.print(reading.waterLevelCm, 0);
+  Serial.print(reading.waterLevelCm, 1);
   Serial.print(" cm | Fill: ");
   Serial.print(reading.fillPercent);
   Serial.print("%");
