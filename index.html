@@ -299,6 +299,7 @@
     let selectedMinute = 0;
     let selectedPeriod = "AM";
     let clockMode = "hour";
+    let defaultRecentWindowActive = true;
 
     function setStatus(label, online) {
       statusEl.className = "pill " + (online ? "online" : "offline");
@@ -341,22 +342,18 @@
         .filter(point => point.percent !== null && point.percent >= 0 &&
           point.percent <= 100 && Number.isFinite(point.date.getTime()));
 
-      // Blank time fields preserve the original full-day graph behavior.
+      // Interpret the selected controls as one continuous Manila date/time range.
+      // A blank start time means midnight on the first date; a blank end time
+      // means the end of the final date. Intermediate dates remain fully included.
       const timeFilterActive = fromMinute !== null || toMinute !== null;
-      const filterStart = fromMinute === null ? 0 : fromMinute;
-      const filterEnd = toMinute === null ? 1439 : toMinute;
-      const filteredPoints = timeFilterActive
-        ? points.filter(point => {
-            // Convert timestamp to Philippines time (UTC+8).
-            const manilaDate = new Date(point.date.getTime() + 8 * 60 * 60 * 1000);
-            const minuteOfDay = manilaDate.getUTCHours() * 60 + manilaDate.getUTCMinutes();
-            if (filterStart <= filterEnd) {
-              return minuteOfDay >= filterStart && minuteOfDay <= filterEnd;
-            }
-            // Also support ranges that cross midnight, e.g. 10 PM to 6 AM.
-            return minuteOfDay >= filterStart || minuteOfDay <= filterEnd;
-          })
-        : points;
+      const rangeStartUtc = manilaMidnightUtc(startDate) +
+        (fromMinute === null ? 0 : fromMinute * 60000);
+      const rangeEndUtc = manilaMidnightUtc(endDate) +
+        (toMinute === null ? 86400000 : (toMinute + 1) * 60000) - 1;
+      const filteredPoints = points.filter(point =>
+        point.date.getTime() >= rangeStartUtc &&
+        point.date.getTime() <= rangeEndUtc
+      );
 
       // Keep tooltips synchronized with the points actually plotted.
       historyPoints = filteredPoints;
@@ -447,7 +444,8 @@
         ? " · sampled every " + (timescale === "daily" ? "day" : timescale + " min")
         : "";
       const timeRangeLabel = timeFilterActive
-        ? " · " + formatMinuteAmPm(filterStart) + "–" + formatMinuteAmPm(filterEnd)
+        ? " · " + formatMinuteAmPm(fromMinute === null ? 0 : fromMinute) +
+          "–" + formatMinuteAmPm(toMinute === null ? 1439 : toMinute)
         : "";
       historyPeriodEl.textContent = filteredPoints.length
         ? rangeLabel + " · " + filteredPoints.length.toLocaleString() +
@@ -556,6 +554,7 @@
 
     function setClockTime() {
       if (!activeTimeInput || !activeTimeLabel) return;
+      defaultRecentWindowActive = false;
       const hour24 = (selectedHour % 12) + (selectedPeriod === "PM" ? 12 : 0);
       activeTimeInput.value = String(hour24).padStart(2, "0") + ":" +
         String(selectedMinute).padStart(2, "0");
@@ -566,6 +565,7 @@
 
     function clearClockTime() {
       if (!activeTimeInput || !activeTimeLabel) return;
+      defaultRecentWindowActive = false;
       activeTimeInput.value = "";
       activeTimeLabel.textContent = "Any time";
       closeClockPicker();
@@ -599,6 +599,25 @@
       return hour12 + ":" + String(minute).padStart(2, "0") + " " + period;
     }
 
+    function formatMinuteForQuery(totalMinutes, seconds) {
+      const hour24 = Math.floor(totalMinutes / 60);
+      const minute = totalMinutes % 60;
+      return String(hour24).padStart(2, "0") + ":" +
+        String(minute).padStart(2, "0") + ":" +
+        String(seconds).padStart(2, "0");
+    }
+
+    function timePartsInManila(date) {
+      const manilaDate = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+      const hour24 = manilaDate.getUTCHours();
+      const minute = manilaDate.getUTCMinutes();
+      const hour12 = (hour24 % 12) || 12;
+      return {
+        input: String(hour24).padStart(2, "0") + ":" + String(minute).padStart(2, "0"),
+        label: formatClockTime(hour12, minute, hour24 >= 12 ? "PM" : "AM")
+      };
+    }
+
     async function loadHistory() {
       if (historyLoadInProgress) return;
       const startDate = historyStartEl.value;
@@ -622,6 +641,16 @@
       const toMinute = parseTimeInput(historyToTimeEl.value);
       if (Number.isNaN(fromMinute) || Number.isNaN(toMinute)) {
         historyPeriodEl.textContent = "Choose valid start and end times, or leave both blank.";
+        return;
+      }
+
+      const rangeStartUtc = manilaMidnightUtc(startDate) +
+        (fromMinute === null ? 0 : fromMinute * 60000);
+      const rangeEndUtc = manilaMidnightUtc(endDate) +
+        (toMinute === null ? 86400000 : (toMinute + 1) * 60000) - 1;
+      if (rangeStartUtc > rangeEndUtc) {
+        historyPeriodEl.textContent =
+          "The start time must be before the end time. For an overnight range, set the end date to the following day.";
         return;
       }
 
@@ -650,9 +679,17 @@
         // 4,320 entries at the ESP32's 20-second upload interval, below the
         // ThingSpeak 8,000-entry response limit.
         async function fetchHistoryDay(date) {
+          const dayStartMinute = date === startDate ? fromMinute : null;
+          const dayEndMinute = date === endDate ? toMinute : null;
+          const startTime = dayStartMinute === null
+            ? "00:00:00"
+            : formatMinuteForQuery(dayStartMinute, 0);
+          const endTime = dayEndMinute === null
+            ? "23:59:59"
+            : formatMinuteForQuery(dayEndMinute, 59);
           const params = new URLSearchParams({
-            start: date + " 00:00:00",
-            end: date + " 23:59:59",
+            start: date + " " + startTime,
+            end: date + " " + endTime,
             timezone: "Asia/Manila",
             results: "8000"
           });
@@ -810,11 +847,36 @@
       }
     }
 
-    const today = manilaDateString();
-    historyStartEl.value = today;
+    const now = new Date();
+    const nowAtMinute = new Date(now.getTime() - now.getSeconds() * 1000 - now.getMilliseconds());
+    const twoHoursAgo = new Date(nowAtMinute.getTime() - 2 * 60 * 60 * 1000);
+    const today = manilaDateString(now);
+    const recentStartDate = manilaDateString(twoHoursAgo);
+    const recentStartTime = timePartsInManila(twoHoursAgo);
+    const recentEndTime = timePartsInManila(nowAtMinute);
+
+    historyStartEl.value = recentStartDate;
     historyEndEl.value = today;
     historyStartEl.max = today;
     historyEndEl.max = today;
+    historyFromTimeEl.value = recentStartTime.input;
+    historyToTimeEl.value = recentEndTime.input;
+    historyFromTimeLabel.textContent = recentStartTime.label;
+    historyToTimeLabel.textContent = recentEndTime.label;
+
+    // Selecting a different date range exits the automatic recent-window preset.
+    // This restores the previous full-day behavior unless the user picked times manually.
+    function clearAutomaticRecentWindow() {
+      if (!defaultRecentWindowActive) return;
+      defaultRecentWindowActive = false;
+      historyFromTimeEl.value = "";
+      historyToTimeEl.value = "";
+      historyFromTimeLabel.textContent = "Any time";
+      historyToTimeLabel.textContent = "Any time";
+    }
+    historyStartEl.addEventListener("change", clearAutomaticRecentWindow);
+    historyEndEl.addEventListener("change", clearAutomaticRecentWindow);
+
     historyFromTimeButton.addEventListener("click", () =>
       openClockPicker(historyFromTimeEl, historyFromTimeLabel, "From time")
     );
