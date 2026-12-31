@@ -86,19 +86,20 @@ WaterReading calculateReadingFromDistance(float distance) {
     READING_VALID, distance, -1.0f, -1
   };
 
-  if (distance <= FULL_DISTANCE_CM) {
-    reading.status = READING_FULL;
-    reading.waterLevelCm = TANK_FULL_HEIGHT_CM;
-    reading.fillPercent = 100;
-    return reading;
-  }
-
+  // Keep the measured water height tied to the actual echo distance, even
+  // after the tank crosses the configured FULL threshold.
   reading.waterLevelCm = SENSOR_TO_BOTTOM_CM - distance;
 
   if (reading.waterLevelCm < 0.0f) {
     reading.waterLevelCm = 0.0f;
   } else if (reading.waterLevelCm > SENSOR_TO_BOTTOM_CM) {
     reading.waterLevelCm = SENSOR_TO_BOTTOM_CM;
+  }
+
+  if (distance <= FULL_DISTANCE_CM) {
+    reading.status = READING_FULL;
+    reading.fillPercent = 100;
+    return reading;
   }
 
   float percentage = 0.0f;
@@ -131,10 +132,12 @@ WaterReading measureWaterLevel() {
     }
 
     if (consecutiveNoEchoCount >= FULL_NO_ECHO_CONFIRM_COUNT) {
+      const float lastValidWaterHeight =
+        SENSOR_TO_BOTTOM_CM - lastValidDistanceCm;
       return {
         READING_FULL,
         lastValidDistanceCm,
-        TANK_FULL_HEIGHT_CM,
+        lastValidWaterHeight,
         100
       };
     }
@@ -171,8 +174,8 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  const float waterHeightMeters = reading.waterLevelCm / 100.0f;
-  snprintf(line, sizeof(line), "Height: %.2fm", waterHeightMeters);
+  snprintf(line, sizeof(line), "Height: %.1f/%.0fcm",
+           reading.waterLevelCm, TANK_FULL_HEIGHT_CM);
   printLcdLine(2, line);
   printLcdLine(3, "WiFi: DISABLED");
 }
