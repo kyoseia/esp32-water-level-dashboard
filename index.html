@@ -195,7 +195,7 @@
       <div class="card metric">
         <div class="eyebrow">Water height</div>
         <div id="water-height" class="value">—</div>
-        <div class="unit">centimetres</div>
+        <div class="unit">cm (measured / full level)</div>
       </div>
       <div class="card metric">
         <div class="eyebrow">Sensor distance</div>
@@ -280,6 +280,8 @@
     // field4 = status code: 10 normal, 11 check sensor, 12 full
     // Codes 10-12 distinguish this format from the old 0/1 probe-state entries.
     const CHANNEL_ID = "3567261";
+    // 180 cm sensor-to-bottom calibration minus 30 cm full-level clearance.
+    const TANK_FULL_HEIGHT_CM = 150.0;
     const READ_API_KEY = ""; // Leave blank when the channel is public.
     const REFRESH_INTERVAL_MS = 10000;
     const HISTORY_RESULTS = 100; // ThingSpeak does not cache feed reads of 100 entries or fewer.
@@ -354,6 +356,12 @@
 
     function formatCm(value) {
       return value === null ? "—" : value.toFixed(1);
+    }
+
+    function formatWaterHeight(value) {
+      return value === null
+        ? "—"
+        : formatCm(value) + "/" + TANK_FULL_HEIGHT_CM.toFixed(0);
     }
 
     function renderHistory(feeds, startDate, endDate, timescale, fromMinute, toMinute) {
@@ -878,7 +886,7 @@
         if (status === 12) {
           levelNumberEl.textContent = "FULL";
           levelCaptionEl.textContent = "Tank has reached the full level";
-          waterHeightEl.textContent = waterHeight === null ? "—" : formatCm(waterHeight);
+          waterHeightEl.textContent = formatWaterHeight(waterHeight);
           distanceEl.textContent = distance === null ? "—" : formatCm(distance);
           sensorStateEl.textContent = "FULL";
           tankFillEl.style.height = "100%";
@@ -894,7 +902,7 @@
         levelNumberEl.textContent = percent.toFixed(2) + "%";
         levelCaptionEl.textContent = percent <= 3 ? "Tank is nearly empty" :
           percent >= 95 ? "Tank is nearly full" : "Current estimated fill level";
-        waterHeightEl.textContent = formatCm(waterHeight);
+        waterHeightEl.textContent = formatWaterHeight(waterHeight);
         distanceEl.textContent = formatCm(distance);
         const stateLabel = percent >= 90 ? "NEAR FULL" :
           percent <= 3 ? "EMPTY" : percent <= 20 ? "LOW" : "NORMAL";
