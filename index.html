@@ -854,8 +854,13 @@
         const ageSeconds = Math.max(0, (Date.now() - timestamp.getTime()) / 1000);
         const online = Number.isFinite(ageSeconds) && ageSeconds <= OFFLINE_AFTER_SECONDS;
         const status = statusCode(latest);
-        const waterHeight = numeric(latest.field1);
+        const reportedWaterHeight = numeric(latest.field1);
         const distance = numeric(latest.field2);
+        // Derive displayed water height from the raw sensor distance so the
+        // 150 cm FULL threshold never truncates the measured height.
+        const waterHeight = distance === null
+          ? reportedWaterHeight
+          : Math.max(0, Math.min(180, 180 - distance));
         const percent = numeric(latest.field3);
 
         setStatus(online ? "ONLINE" : "OFFLINE", online);
