@@ -356,6 +356,10 @@
       return value === null ? "—" : value.toFixed(1);
     }
 
+    function formatWaterHeight(value) {
+      return value === null ? "—" : Math.round(value).toString();
+    }
+
     function renderHistory(feeds, startDate, endDate, timescale, fromMinute, toMinute) {
       // Field 3 is the water percentage. CHECK SENSOR entries do not write it,
       // so they are naturally excluded while FULL entries remain at 100%.
@@ -876,9 +880,10 @@
         }
 
         if (status === 12) {
-          levelNumberEl.textContent = "FULL";
+          const fullPercent = percent === null ? 100 : percent;
+          levelNumberEl.textContent = fullPercent.toFixed(2) + "%";
           levelCaptionEl.textContent = "Tank has reached the full level";
-          waterHeightEl.textContent = formatCm(waterHeight);
+          waterHeightEl.textContent = formatWaterHeight(waterHeight);
           distanceEl.textContent = distance === null ? "—" : formatCm(distance);
           sensorStateEl.textContent = "FULL";
           tankFillEl.style.height = "100%";
@@ -894,7 +899,7 @@
         levelNumberEl.textContent = percent.toFixed(2) + "%";
         levelCaptionEl.textContent = percent <= 3 ? "Tank is nearly empty" :
           percent >= 95 ? "Tank is nearly full" : "Current estimated fill level";
-        waterHeightEl.textContent = formatCm(waterHeight);
+        waterHeightEl.textContent = formatWaterHeight(waterHeight);
         distanceEl.textContent = formatCm(distance);
         const stateLabel = percent >= 90 ? "NEAR FULL" :
           percent <= 3 ? "EMPTY" : percent <= 20 ? "LOW" : "NORMAL";
