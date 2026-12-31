@@ -366,7 +366,7 @@
     function parseAmPmTime(value) {
       const trimmed = value.trim();
       if (!trimmed) return null;
-      const match = trimmed.match(/^(\\d{1,2})(?::([0-5]\\d))?\\s*(AM|PM)$/i);
+      const match = trimmed.match(/^(\d{1,2})(?::([0-5]\d))?\s*(AM|PM)$/i);
       if (!match) return NaN;
       const hour = Number(match[1]);
       if (hour < 1 || hour > 12) return NaN;
