@@ -223,8 +223,8 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  snprintf(line, sizeof(line), "Height: %.1f/%.0fcm",
-           reading.waterLevelCm, TANK_FULL_HEIGHT_CM);
+  snprintf(line, sizeof(line), "Height: %.1fcm",
+           reading.waterLevelCm);
   printLcdLine(2, line);
   displayWiFiName();
 }
