@@ -57,6 +57,70 @@
     .history-controls button { border-color: var(--blue); background: var(--blue); color: #fff; font-weight: 750; cursor: pointer; padding: 0 16px; }
     .history-controls button:disabled { opacity: .6; cursor: wait; }
     .history-period { color: var(--muted); font-size: .78rem; min-height: 1.2em; margin: 7px 0 12px; }
+    .history-time-field { display: grid; gap: 6px; min-width: 0; }
+    .history-time-field label { color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .history-controls .time-picker-trigger {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      width: 100%; text-align: left; border-color: var(--line); background: #fff;
+      color: var(--ink); font-weight: 600; padding: 0 10px; cursor: pointer;
+    }
+    .time-picker-trigger .clock-icon { color: var(--blue); font-size: 1.2rem; line-height: 1; }
+    .clock-overlay {
+      position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center;
+      justify-content: center; padding: 16px; background: rgba(16,24,40,.48);
+    }
+    .clock-overlay[hidden] { display: none; }
+    .clock-dialog {
+      width: min(360px, 100%); max-height: min(92vh, 640px); overflow-y: auto;
+      padding: 20px; border-radius: 20px; background: #fff;
+      box-shadow: 0 20px 60px rgba(0,0,0,.24);
+    }
+    .clock-dialog h3 { margin: 0 0 16px; font-size: 1.05rem; }
+    .clock-readout {
+      display: flex; justify-content: center; align-items: center; gap: 4px;
+      margin: 4px 0 18px; padding: 12px; border-radius: 14px;
+      background: var(--blue-soft); color: var(--ink);
+    }
+    .clock-value-button {
+      border: 0; border-radius: 9px; padding: 5px 8px; background: transparent;
+      color: var(--ink); font: inherit; font-size: 2rem; font-weight: 750; cursor: pointer;
+    }
+    .clock-value-button.active { background: #fff; color: var(--blue); }
+    .clock-period-button {
+      margin-left: 8px; border: 1px solid #c9def5; border-radius: 9px;
+      padding: 8px 10px; background: #fff; color: var(--blue);
+      font: inherit; font-weight: 750; cursor: pointer;
+    }
+    .clock-mode-hint { margin: 0 0 10px; text-align: center; color: var(--muted); font-size: .8rem; }
+    .clock-face {
+      position: relative; width: min(270px, 78vw); aspect-ratio: 1; margin: 0 auto 18px;
+      border-radius: 50%; background: #f0f4f8; touch-action: manipulation;
+      user-select: none; cursor: crosshair;
+    }
+    .clock-face::after {
+      content: ""; position: absolute; z-index: 2; left: 50%; top: 50%;
+      width: 10px; height: 10px; border-radius: 50%; background: var(--blue);
+      transform: translate(-50%, -50%);
+    }
+    .clock-number {
+      position: absolute; z-index: 1; width: 38px; height: 38px;
+      display: grid; place-items: center; border-radius: 50%;
+      transform: translate(-50%, -50%); color: var(--ink); font-size: .9rem;
+      font-weight: 650; pointer-events: none;
+    }
+    .clock-number.selected { background: var(--blue); color: #fff; }
+    .clock-hand {
+      position: absolute; z-index: 0; left: 50%; top: 50%;
+      width: 3px; height: 78px; border-radius: 3px; background: var(--blue);
+      transform-origin: 50% 0; pointer-events: none;
+    }
+    .clock-actions { display: flex; justify-content: space-between; gap: 8px; }
+    .clock-actions button {
+      min-height: 42px; border: 1px solid var(--line); border-radius: 10px;
+      padding: 0 13px; background: #fff; color: var(--ink); font: inherit;
+      font-weight: 700; cursor: pointer;
+    }
+    .clock-actions .clock-save { margin-left: auto; border-color: var(--blue); background: var(--blue); color: #fff; }
     .chart-wrap { position: relative; height: 230px; width: 100%; }
     .state-card { margin-top: 14px; display: flex; justify-content: space-between; gap: 14px; align-items: center; }
     .state-value { font-weight: 750; }
@@ -131,15 +195,23 @@
         <label for="history-end">To
           <input id="history-end" type="date" required>
         </label>
-        <label for="history-from-time">From time
-          <input id="history-from-time" type="time" step="60">
-        </label>
-        <label for="history-to-time">To time
-          <input id="history-to-time" type="time" step="60">
-        </label>
+        <div class="history-time-field">
+          <label for="history-from-time-button">From time</label>
+          <button id="history-from-time-button" class="time-picker-trigger" type="button">
+            <span id="history-from-time-label">Any time</span><span class="clock-icon" aria-hidden="true">◷</span>
+          </button>
+          <input id="history-from-time" type="hidden">
+        </div>
+        <div class="history-time-field">
+          <label for="history-to-time-button">To time</label>
+          <button id="history-to-time-button" class="time-picker-trigger" type="button">
+            <span id="history-to-time-label">Any time</span><span class="clock-icon" aria-hidden="true">◷</span>
+          </button>
+          <input id="history-to-time" type="hidden">
+        </div>
         <button id="history-load" type="button">Load graph</button>
       </div>
-      <p class="history-period">Times use Philippines time. Choose from the clock pickers, or leave both blank to show the full day.</p>
+      <p class="history-period">Times use Philippines time. Choose a clock icon to set a time; leave both as Any time for the full day.</p>
       <p id="history-period" class="history-period" aria-live="polite">Loading selected dates…</p>
       <div class="chart-wrap">
         <canvas id="level-history" aria-label="Water level percentage over time" role="img"></canvas>
@@ -153,6 +225,25 @@
     </div>
     <footer>Water Tank Monitor · Ultrasonic measurements via ThingSpeak</footer>
   </main>
+
+  <div id="clock-overlay" class="clock-overlay" hidden>
+    <section class="clock-dialog" role="dialog" aria-modal="true" aria-labelledby="clock-dialog-title">
+      <h3 id="clock-dialog-title">Choose time</h3>
+      <div class="clock-readout">
+        <button id="clock-hour" class="clock-value-button active" type="button">08</button>
+        <span aria-hidden="true" style="font-size:2rem;font-weight:700">:</span>
+        <button id="clock-minute" class="clock-value-button" type="button">00</button>
+        <button id="clock-period" class="clock-period-button" type="button">AM</button>
+      </div>
+      <p id="clock-mode-hint" class="clock-mode-hint">Choose an hour</p>
+      <div id="clock-face" class="clock-face" role="button" tabindex="0" aria-label="Clock dial"></div>
+      <div class="clock-actions">
+        <button id="clock-clear" type="button">Clear</button>
+        <button id="clock-cancel" type="button">Cancel</button>
+        <button id="clock-save" class="clock-save" type="button">Set time</button>
+      </div>
+    </section>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
@@ -181,6 +272,20 @@
     const historyEndEl = document.getElementById("history-end");
     const historyFromTimeEl = document.getElementById("history-from-time");
     const historyToTimeEl = document.getElementById("history-to-time");
+    const historyFromTimeButton = document.getElementById("history-from-time-button");
+    const historyToTimeButton = document.getElementById("history-to-time-button");
+    const historyFromTimeLabel = document.getElementById("history-from-time-label");
+    const historyToTimeLabel = document.getElementById("history-to-time-label");
+    const clockOverlay = document.getElementById("clock-overlay");
+    const clockDialogTitle = document.getElementById("clock-dialog-title");
+    const clockHourButton = document.getElementById("clock-hour");
+    const clockMinuteButton = document.getElementById("clock-minute");
+    const clockPeriodButton = document.getElementById("clock-period");
+    const clockModeHint = document.getElementById("clock-mode-hint");
+    const clockFace = document.getElementById("clock-face");
+    const clockLoadButton = document.getElementById("clock-save");
+    const clockClearButton = document.getElementById("clock-clear");
+    const clockCancelButton = document.getElementById("clock-cancel");
     const historyLoadButton = document.getElementById("history-load");
     const historyPeriodEl = document.getElementById("history-period");
 
@@ -188,6 +293,12 @@
     let historyPoints = [];
     let refreshInProgress = false;
     let historyLoadInProgress = false;
+    let activeTimeInput = null;
+    let activeTimeLabel = null;
+    let selectedHour = 12;
+    let selectedMinute = 0;
+    let selectedPeriod = "AM";
+    let clockMode = "hour";
 
     function setStatus(label, online) {
       statusEl.className = "pill " + (online ? "online" : "offline");
@@ -368,6 +479,116 @@
       const match = value.match(/^(\d{2}):([0-5]\d)$/);
       if (!match) return NaN;
       return Number(match[1]) * 60 + Number(match[2]);
+    }
+
+    function formatClockTime(hour, minute, period) {
+      return hour + ":" + String(minute).padStart(2, "0") + " " + period;
+    }
+
+    function updateClockReadout() {
+      clockHourButton.textContent = String(selectedHour).padStart(2, "0");
+      clockMinuteButton.textContent = String(selectedMinute).padStart(2, "0");
+      clockPeriodButton.textContent = selectedPeriod;
+      clockHourButton.classList.toggle("active", clockMode === "hour");
+      clockMinuteButton.classList.toggle("active", clockMode === "minute");
+      clockModeHint.textContent = clockMode === "hour" ? "Choose an hour" : "Choose a minute";
+      renderClockFace();
+    }
+
+    function renderClockFace() {
+      clockFace.innerHTML = "";
+      const handAngle = clockMode === "hour"
+        ? (selectedHour % 12) * 30
+        : selectedMinute * 6;
+      const hand = document.createElement("div");
+      hand.className = "clock-hand";
+      hand.style.transform = "translateX(-50%) rotate(" + (handAngle + 180) + "deg)";
+      clockFace.appendChild(hand);
+
+      for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6;
+        const number = document.createElement("span");
+        number.className = "clock-number";
+        const value = clockMode === "hour"
+          ? (i === 0 ? 12 : i)
+          : String(i * 5).padStart(2, "0");
+        number.textContent = value;
+        const radius = 40;
+        number.style.left = (50 + Math.sin(angle) * radius) + "%";
+        number.style.top = (50 - Math.cos(angle) * radius) + "%";
+
+        const selectedIndex = clockMode === "hour"
+          ? selectedHour % 12
+          : Math.round(selectedMinute / 5) % 12;
+        if (i === selectedIndex) number.classList.add("selected");
+        clockFace.appendChild(number);
+      }
+    }
+
+    function openClockPicker(input, label, title) {
+      activeTimeInput = input;
+      activeTimeLabel = label;
+      clockDialogTitle.textContent = "Choose " + title.toLowerCase();
+
+      if (input.value) {
+        const [hour24, minute] = input.value.split(":").map(Number);
+        selectedHour = (hour24 % 12) || 12;
+        selectedMinute = minute;
+        selectedPeriod = hour24 >= 12 ? "PM" : "AM";
+      } else {
+        const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+        selectedHour = (now.getUTCHours() % 12) || 12;
+        selectedMinute = now.getUTCMinutes();
+        selectedPeriod = now.getUTCHours() >= 12 ? "PM" : "AM";
+      }
+
+      clockMode = "hour";
+      updateClockReadout();
+      clockOverlay.hidden = false;
+      clockHourButton.focus();
+    }
+
+    function closeClockPicker() {
+      clockOverlay.hidden = true;
+      activeTimeInput = null;
+      activeTimeLabel = null;
+    }
+
+    function setClockTime() {
+      if (!activeTimeInput || !activeTimeLabel) return;
+      const hour24 = (selectedHour % 12) + (selectedPeriod === "PM" ? 12 : 0);
+      activeTimeInput.value = String(hour24).padStart(2, "0") + ":" +
+        String(selectedMinute).padStart(2, "0");
+      activeTimeLabel.textContent =
+        formatClockTime(selectedHour, selectedMinute, selectedPeriod);
+      closeClockPicker();
+    }
+
+    function clearClockTime() {
+      if (!activeTimeInput || !activeTimeLabel) return;
+      activeTimeInput.value = "";
+      activeTimeLabel.textContent = "Any time";
+      closeClockPicker();
+    }
+
+    function selectClockPosition(event) {
+      const rect = clockFace.getBoundingClientRect();
+      const dx = event.clientX - (rect.left + rect.width / 2);
+      const dy = event.clientY - (rect.top + rect.height / 2);
+      if (Math.hypot(dx, dy) < 24) return;
+
+      let degrees = Math.atan2(dx, -dy) * 180 / Math.PI;
+      if (degrees < 0) degrees += 360;
+
+      if (clockMode === "hour") {
+        const index = Math.round(degrees / 30) % 12;
+        selectedHour = index === 0 ? 12 : index;
+        clockMode = "minute";
+      } else {
+        selectedMinute = Math.round(degrees / 6) % 60;
+      }
+
+      updateClockReadout();
     }
 
     function formatMinuteAmPm(totalMinutes) {
@@ -594,6 +815,35 @@
     historyEndEl.value = today;
     historyStartEl.max = today;
     historyEndEl.max = today;
+    historyFromTimeButton.addEventListener("click", () =>
+      openClockPicker(historyFromTimeEl, historyFromTimeLabel, "From time")
+    );
+    historyToTimeButton.addEventListener("click", () =>
+      openClockPicker(historyToTimeEl, historyToTimeLabel, "To time")
+    );
+    clockFace.addEventListener("click", selectClockPosition);
+    clockHourButton.addEventListener("click", () => {
+      clockMode = "hour";
+      updateClockReadout();
+    });
+    clockMinuteButton.addEventListener("click", () => {
+      clockMode = "minute";
+      updateClockReadout();
+    });
+    clockPeriodButton.addEventListener("click", () => {
+      selectedPeriod = selectedPeriod === "AM" ? "PM" : "AM";
+      updateClockReadout();
+    });
+    clockLoadButton.addEventListener("click", setClockTime);
+    clockClearButton.addEventListener("click", clearClockTime);
+    clockCancelButton.addEventListener("click", closeClockPicker);
+    clockOverlay.addEventListener("click", event => {
+      if (event.target === clockOverlay) closeClockPicker();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !clockOverlay.hidden) closeClockPicker();
+    });
+
     historyLoadButton.addEventListener("click", loadHistory);
 
     loadHistory();
