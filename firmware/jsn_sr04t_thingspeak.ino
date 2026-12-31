@@ -223,7 +223,7 @@ void displayReading(const WaterReading &reading) {
     printLcdLine(1, "Status: NORMAL");
   }
 
-  snprintf(line, sizeof(line), "Height: %.1fcm",
+  snprintf(line, sizeof(line), "Height: %.0fcm",
            reading.waterLevelCm);
   printLcdLine(2, line);
   displayWiFiName();
@@ -234,18 +234,19 @@ void printSerialReading(const WaterReading &reading) {
     return;
   }
 
-  if (reading.status == READING_FULL) {
-    Serial.println("Status: FULL");
-    return;
-  }
-
   Serial.print("Distance: ");
   Serial.print(reading.distanceCm, 1);
   Serial.print(" cm | Water: ");
-  Serial.print(reading.waterLevelCm, 1);
+  Serial.print(reading.waterLevelCm, 0);
   Serial.print(" cm | Fill: ");
   Serial.print(reading.fillPercent);
-  Serial.println("%");
+  Serial.print("%");
+
+  if (reading.status == READING_FULL) {
+    Serial.print(" | Status: FULL");
+  }
+
+  Serial.println();
 }
 
 bool wifiSettingsConfigured() {
